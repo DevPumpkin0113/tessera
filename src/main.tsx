@@ -33,6 +33,7 @@ async function start() {
   const editor = new Editor(options);
   void editor.loadKeymap();
   void editor.loadSettings();
+  void editor.checkForUpdate();
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <App editor={editor} />

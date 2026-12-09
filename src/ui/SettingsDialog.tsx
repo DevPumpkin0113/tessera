@@ -4,6 +4,7 @@ import { RIGHT_CLICK_MODES, type RightClickMode } from "../editor/settings";
 import { type Language, LANGUAGES, type MessageKey, t } from "../i18n";
 import { Dialog } from "./controls/Dialog";
 import { Dropdown } from "./controls/Dropdown";
+import { UpdateSection } from "./UpdateSection";
 import { useEditor } from "./useEditor";
 
 /** 단축키 목록의 묶음 제목. 명령 ID의 앞부분(`file.` 등)으로 나눈다. */
@@ -85,6 +86,12 @@ export function SettingsDialog() {
           onChange={(mode) => editor.setRightClickMode(mode)}
         />
       </div>
+      {editor.update && (
+        <>
+          <h3>{t("settings.app")}</h3>
+          <UpdateSection />
+        </>
+      )}
       <h3>{t("settings.shortcuts")}</h3>
       <div className="shortcut-list">
         {commandGroups().map(([group, ids]) => (

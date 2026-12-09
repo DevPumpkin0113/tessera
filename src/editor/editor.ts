@@ -2091,6 +2091,34 @@ export class Editor {
   openSettings(): void {
     this.settingsOpen = true;
     this.notify();
+    void this.checkForUpdate();
+  }
+
+  // ---- 업데이트 ----
+
+  /** 소스 폴더와 비교한 업데이트 상태. 읽기 전이거나 읽지 못했으면 `null`. */
+  update: platform.UpdateStatus | null = null;
+  /** 설치 창을 띄웠다. 두 번 누르지 않게 버튼을 끈다. */
+  updateStarted = false;
+
+  /** 시작할 때와 설정 화면을 열 때 부른다. git이 없거나 실패하면 조용히 넘어간다. */
+  async checkForUpdate(): Promise<void> {
+    try {
+      this.update = await platform.updateStatus();
+    } catch {
+      this.update = null;
+    }
+    this.notify();
+  }
+
+  async installUpdate(): Promise<void> {
+    try {
+      await platform.installUpdate();
+      this.updateStarted = true;
+      this.notify();
+    } catch (error) {
+      await platform.showError(t("error.update"), String(error));
+    }
   }
 
   closeSettings(): void {

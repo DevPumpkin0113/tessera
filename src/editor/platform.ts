@@ -161,6 +161,38 @@ export async function saveSprite(
   await invoke("save_sprite", encodeSpritePackage(sprite, path));
 }
 
+/** 소스 폴더에서 다시 빌드하는 업데이트 상태(`src-tauri/src/update.rs`). */
+export interface UpdateStatus {
+  /** 실행 중인 앱을 빌드한 커밋. 모르면 빈 문자열. */
+  buildCommit: string;
+  /** 이 빌드에 들어간 커밋 안 된 변경 수. */
+  buildDirty: number;
+  headCommit: string | null;
+  /** 소스 폴더의 HEAD가 빌드 커밋과 다르다. */
+  available: boolean;
+  /** 빌드에 없는 새 커밋 수. 이력이 바뀌어 셀 수 없으면 `null`. */
+  ahead: number | null;
+  /** 지금 소스 폴더의 커밋 안 된 변경 수. */
+  dirty: number;
+  /** 설치한 앱이라 여기서 업데이트할 수 있다. 개발 빌드는 `false`. */
+  canInstall: boolean;
+  lastInstall: {
+    ok: boolean;
+    message: string;
+    commit: string;
+    finishedAt: number;
+  } | null;
+}
+
+export function updateStatus(): Promise<UpdateStatus> {
+  return invoke<UpdateStatus>("update_status");
+}
+
+/** 다시 빌드해 설치하는 창을 띄운다. 빌드가 끝나면 앱에 닫기를 요청한다. */
+export function installUpdate(): Promise<void> {
+  return invoke("install_update");
+}
+
 export interface ConfigFile {
   /** 설정 파일 위치. 파일이 없어도 만들 위치를 알려 준다. */
   path: string;

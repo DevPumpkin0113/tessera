@@ -4,6 +4,7 @@ mod file;
 pub mod io_tool;
 mod options;
 mod sprite;
+mod update;
 
 use std::path::PathBuf;
 
@@ -129,6 +130,19 @@ fn write_config(app: tauri::AppHandle, name: String, contents: String) -> Result
 }
 
 /// `--bench` 결과를 터미널에 출력하고 앱을 끝낸다.
+/// git을 부르므로 화면 스레드를 막지 않게 따로 돌린다.
+#[tauri::command]
+async fn update_status() -> Result<update::UpdateStatus, String> {
+    tauri::async_runtime::spawn_blocking(update::status)
+        .await
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+fn install_update() -> Result<(), String> {
+    update::start_install()
+}
+
 #[tauri::command]
 fn finish_bench(app: tauri::AppHandle, report: String) {
     println!("{report}");
@@ -153,7 +167,9 @@ pub fn run() {
             save_sprite,
             read_config,
             write_config,
-            finish_bench
+            finish_bench,
+            update_status,
+            install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while running tessera");

@@ -22,7 +22,8 @@
     "format:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml",
     "check": "npm run typecheck && npm run lint && npm run test && npm run format:check && npm run lint:rust && npm run test:rust",
     "tauri": "tauri",
-    "tessera": "tsx src/cli/main.ts"
+    "tessera": "tsx src/cli/main.ts",
+    "install-app": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install.ps1"
   },
   "dependencies": {
     "@tabler/icons-react": "3.56.0",
