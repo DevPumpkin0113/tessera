@@ -3,6 +3,8 @@
  * 단축키는 사람이 직접 고치는 `keymap.json`에 따로 둔다.
  */
 
+import { MAX_TEXT_SIZE, MIN_TEXT_SIZE, type TextStyle } from "./text";
+
 /** 그리는 도구에서 오른쪽 버튼이 하는 일. */
 export const RIGHT_CLICK_MODES = ["erase", "background", "pan"] as const;
 export type RightClickMode = (typeof RIGHT_CLICK_MODES)[number];
@@ -13,36 +15,131 @@ export const RIGHT_CLICK_LABELS: Record<RightClickMode, string> = {
   pan: "Scroll",
 };
 
-export interface AppSettings {
-  rightClick: RightClickMode;
+/** 텍스트 도구 글자 길이 제한. 설정 파일이 지나치게 커지지 않게. */
+const MAX_TEXT_LENGTH = 1000;
+
+/** 도구 옵션 줄에서 바꾸는 값. 도구를 바꿔도, 앱을 다시 켜도 유지된다. */
+export interface ToolSettings {
+  /** 사각형·타원을 채워서 그린다. */
+  shapeFilled: boolean;
+  /** 채우기: 이어진 같은 색만(아니면 캔버스 전체의 같은 색). */
+  fillContiguous: boolean;
+  /** 자동 선택: 이어진 같은 색만. */
+  wandContiguous: boolean;
+  text: string;
+  textStyle: TextStyle;
 }
 
-export const DEFAULT_SETTINGS: AppSettings = { rightClick: "erase" };
+export const DEFAULT_TOOL_SETTINGS: ToolSettings = {
+  shapeFilled: false,
+  fillContiguous: true,
+  wandContiguous: true,
+  text: "Text",
+  textStyle: { font: "monospace", size: 12 },
+};
 
-/** 파일 내용을 읽는다. 모르는 값은 기본값으로 두고 문제 목록에 적는다. */
+export interface AppSettings {
+  rightClick: RightClickMode;
+  tools: ToolSettings;
+}
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  rightClick: "erase",
+  tools: DEFAULT_TOOL_SETTINGS,
+};
+
+export function defaultSettings(): AppSettings {
+  return structuredClone(DEFAULT_SETTINGS);
+}
+
+/** 값 하나를 읽는다. 맞지 않으면 `undefined`. */
+type Reader<T> = (value: unknown) => T | undefined;
+
+const bool: Reader<boolean> = (value) =>
+  typeof value === "boolean" ? value : undefined;
+
+function oneOf<T extends string>(options: readonly T[]): Reader<T> {
+  return (value) => (options.includes(value as T) ? (value as T) : undefined);
+}
+
+function integer(min: number, max: number): Reader<number> {
+  return (value) =>
+    Number.isInteger(value) &&
+    (value as number) >= min &&
+    (value as number) <= max
+      ? (value as number)
+      : undefined;
+}
+
+function text(maxLength: number): Reader<string> {
+  return (value) =>
+    typeof value === "string" && value.length <= maxLength ? value : undefined;
+}
+
+const textStyle: Reader<TextStyle> = (value) => {
+  if (typeof value !== "object" || value === null) return undefined;
+  const { font, size } = value as Record<string, unknown>;
+  const readFont = text(200)(font);
+  const readSize = integer(MIN_TEXT_SIZE, MAX_TEXT_SIZE)(size);
+  return readFont !== undefined && readFont !== "" && readSize !== undefined
+    ? { font: readFont, size: readSize }
+    : undefined;
+};
+
+/** 도구 옵션 항목마다 읽는 방법. 새 옵션은 `ToolSettings`, 기본값, 여기에 함께 더한다. */
+const TOOL_READERS: { [K in keyof ToolSettings]: Reader<ToolSettings[K]> } = {
+  shapeFilled: bool,
+  fillContiguous: bool,
+  wandContiguous: bool,
+  text: text(MAX_TEXT_LENGTH),
+  textStyle,
+};
+
+/** 파일 내용을 읽는다. 맞지 않거나 모르는 값은 기본값으로 두고 문제 목록에 적는다. */
 export function parseSettings(value: unknown): {
   settings: AppSettings;
   problems: string[];
 } {
-  const settings = { ...DEFAULT_SETTINGS };
+  const settings = defaultSettings();
   const problems: string[] = [];
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isObject(value)) {
     return { settings, problems: ["settings must be a JSON object"] };
   }
   for (const [key, entry] of Object.entries(value)) {
     if (key === "rightClick") {
-      if (RIGHT_CLICK_MODES.includes(entry as RightClickMode)) {
-        settings.rightClick = entry as RightClickMode;
-      } else {
+      const mode = oneOf(RIGHT_CLICK_MODES)(entry);
+      if (mode) settings.rightClick = mode;
+      else
         problems.push(
           `rightClick must be one of ${RIGHT_CLICK_MODES.join(", ")}`,
         );
-      }
+    } else if (key === "tools") {
+      problems.push(...readTools(entry, settings.tools));
     } else {
       problems.push(`unknown setting: ${key}`);
     }
   }
   return { settings, problems };
+}
+
+function readTools(value: unknown, into: ToolSettings): string[] {
+  if (!isObject(value)) return ["tools must be a JSON object"];
+  const problems: string[] = [];
+  for (const [key, entry] of Object.entries(value)) {
+    if (!Object.hasOwn(TOOL_READERS, key)) {
+      problems.push(`unknown tool setting: ${key}`);
+      continue;
+    }
+    const name = key as keyof ToolSettings;
+    const read = TOOL_READERS[name](entry);
+    if (read === undefined) problems.push(`invalid tool setting: ${key}`);
+    else (into as unknown as Record<string, unknown>)[name] = read;
+  }
+  return problems;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 export function serializeSettings(settings: AppSettings): string {

@@ -43,7 +43,7 @@ tessera 단축키는 Aseprite에 맞추지 않고 사용자가 정한다. 코드
 - Background color: 그 도구로 배경색을 칠한다(이전 동작).
 - Scroll: 오른쪽 드래그로 화면을 옮긴다. 선택 도구에서도 같다.
 - 모드와 상관없이 스포이트와 Alt+우클릭은 배경색 집기, 선택 도구의 우클릭은 아무것도 하지 않는다(Scroll 제외).
-- 고른 값은 `%APPDATA%\com.tessera.editor\settings.json`의 `"rightClick"`(`erase`·`background`·`pan`)에 저장된다. 이 파일은 앱이 쓴다. 단축키 파일과 달리 직접 고치지 않아도 된다.
+- 고른 값은 `%APPDATA%\com.tessera.editor\settings.json`의 `"rightClick"`(`erase`·`background`·`pan`)에 저장된다. 이 파일은 앱이 쓴다. 단축키 파일과 달리 직접 고치지 않아도 된다. 도구 옵션 줄의 값(`"tools"`)도 같은 파일에 저장된다. 읽을 수 없는 항목은 기본값으로 두고 시작할 때 오류 창으로 알린다(`src/editor/settings.ts`).
 
 ## 우클릭 패널
 

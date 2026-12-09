@@ -36,15 +36,16 @@ import * as platform from "./platform";
 import { CanvasRenderer, type Overlay } from "./renderer";
 import {
   type AppSettings,
-  DEFAULT_SETTINGS,
+  defaultSettings,
   parseSettings,
   RIGHT_CLICK_MODES,
   type RightClickMode,
   serializeSettings,
+  type ToolSettings,
 } from "./settings";
 import { FrameStats } from "./stats";
 import { noiseImage, StressDriver } from "./stress";
-import { renderText, type TextStyle } from "./text";
+import { renderText } from "./text";
 import {
   isSelectionTool,
   type ShapeToolId,
@@ -66,6 +67,8 @@ const BENCH_DURATION_MS = 5000;
 const ONION_OPACITY = 0.3;
 /** 상태 막대 알림이 떠 있는 시간. */
 const NOTICE_DURATION_MS = 2500;
+/** 설정을 바꾼 뒤 저장할 때까지 기다리는 시간. */
+const SETTINGS_SAVE_DELAY_MS = 300;
 const APP_TITLE = import.meta.env.DEV ? "tessera (dev)" : "tessera";
 
 export interface Notice {
@@ -87,18 +90,6 @@ export interface PointerInput {
   readonly button: number;
   readonly shift: boolean;
   readonly alt: boolean;
-}
-
-/** 도구 옵션 줄에서 바꾸는 값. */
-export interface ToolSettings {
-  /** 사각형·타원을 채워서 그린다. */
-  shapeFilled: boolean;
-  /** 채우기: 이어진 같은 색만(아니면 캔버스 전체의 같은 색). */
-  fillContiguous: boolean;
-  /** 자동 선택: 이어진 같은 색만. */
-  wandContiguous: boolean;
-  text: string;
-  textStyle: TextStyle;
 }
 
 /** 선택 영역을 옮기거나 붙여 넣는 중인 픽셀. 내려놓기 전까지 문서의 편집 묶음이 열려 있다. */
@@ -145,13 +136,6 @@ export class Editor {
   /** 색 선택기가 바꾸는 색. */
   editingSlot: ColorSlot = "foreground";
   readonly palette = new Palette();
-  readonly settings: ToolSettings = {
-    shapeFilled: false,
-    fillContiguous: true,
-    wandContiguous: true,
-    text: "Text",
-    textStyle: { font: "monospace", size: 12 },
-  };
   keymap = new Keymap(DEFAULT_BINDINGS);
   showGrid = true;
   onionSkin = false;
@@ -180,6 +164,7 @@ export class Editor {
   private frameRequested = false;
   private playTimer: ReturnType<typeof setTimeout> | null = null;
   private noticeTimer: ReturnType<typeof setTimeout> | null = null;
+  private settingsSaveTimer: ReturnType<typeof setTimeout> | null = null;
   private benchStarted: number | null = null;
   private bench = false;
   private title = "";
@@ -257,7 +242,7 @@ export class Editor {
   // ---- 사용자 설정 ----
 
   /** 화면에서 바꾸는 설정. 바꾸면 바로 `settings.json`에 저장한다. */
-  readonly appSettings: AppSettings = { ...DEFAULT_SETTINGS };
+  readonly appSettings: AppSettings = defaultSettings();
 
   /** 설정 파일을 읽는다. 없으면 기본값을 쓰고, 문제가 있으면 오류 창으로 알린다. */
   async loadSettings(): Promise<void> {
@@ -296,7 +281,16 @@ export class Editor {
     if (this.appSettings.rightClick === mode) return;
     this.appSettings.rightClick = mode;
     this.notify();
-    void this.saveSettings();
+    this.scheduleSettingsSave();
+  }
+
+  /** 글자 입력처럼 연달아 바뀌는 값은 잠깐 모았다가 한 번에 저장한다. */
+  private scheduleSettingsSave(): void {
+    if (this.settingsSaveTimer !== null) clearTimeout(this.settingsSaveTimer);
+    this.settingsSaveTimer = setTimeout(() => {
+      this.settingsSaveTimer = null;
+      void this.saveSettings();
+    }, SETTINGS_SAVE_DELAY_MS);
   }
 
   private async saveSettings(): Promise<void> {
@@ -534,9 +528,15 @@ export class Editor {
     this.notify();
   }
 
+  /** 도구 옵션. 사용자 설정의 일부라 바꾸면 저장된다. */
+  get settings(): ToolSettings {
+    return this.appSettings.tools;
+  }
+
   updateSettings(change: Partial<ToolSettings>): void {
-    Object.assign(this.settings, change);
+    Object.assign(this.appSettings.tools, change);
     this.notify();
+    this.scheduleSettingsSave();
   }
 
   toggleGrid(): void {
