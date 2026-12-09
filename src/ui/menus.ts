@@ -1,8 +1,6 @@
-import { type CommandId, commandLabel, ZOOM_PRESETS } from "../editor/commands";
+import { type CommandId, commandLabel } from "../editor/commands";
 import { type Editor } from "../editor/editor";
-import { RIGHT_CLICK_MODES } from "../editor/settings";
-import { TOOL_GROUPS } from "../editor/tools";
-import { LANGUAGES, type MessageKey, t } from "../i18n";
+import { type MessageKey, t } from "../i18n";
 
 export interface MenuItem {
   /** 목록 안에서 항목을 구별하는 값. 명령이면 명령 ID. */
@@ -35,6 +33,8 @@ const MENU_LAYOUT: MenuLayout = [
       "file.save",
       "file.saveAs",
       "file.exportPng",
+      "-",
+      "file.settings",
       "-",
       "file.exit",
     ],
@@ -73,25 +73,8 @@ const MENU_LAYOUT: MenuLayout = [
       "view.zoomIn",
       "view.zoomOut",
       "view.fit",
-      ...ZOOM_PRESETS.map((zoom) => `view.zoom${zoom}` as const),
-      "-",
-      ...LANGUAGES.map((language) => `language.${language}` as const),
-      "-",
-      "view.stress",
-    ],
-  },
-  {
-    label: "menu.tools",
-    items: [
-      ...TOOL_GROUPS.flatMap((group, i): (CommandId | "-")[] => [
-        ...(i > 0 ? (["-"] as const) : []),
-        ...group.map((tool) => `tool.${tool}` as const),
-      ]),
-      "-",
-      "brush.bigger",
-      "brush.smaller",
-      "-",
-      ...RIGHT_CLICK_MODES.map((mode) => `rightClick.${mode}` as const),
+      // 부하 시험은 성능 측정용이라 개발 빌드에만 보인다.
+      ...(import.meta.env.DEV ? (["-", "view.stress"] as const) : []),
     ],
   },
   {

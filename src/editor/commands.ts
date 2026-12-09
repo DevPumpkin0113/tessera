@@ -28,6 +28,7 @@ const BASE_COMMANDS = {
   "file.save": {},
   "file.saveAs": {},
   "file.exportPng": {},
+  "file.settings": {},
   "file.exit": {},
 
   "edit.undo": { repeat: true },

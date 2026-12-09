@@ -13,6 +13,7 @@ export const en = {
   "command.file.save": "Save",
   "command.file.saveAs": "Save as…",
   "command.file.exportPng": "Export PNG…",
+  "command.file.settings": "Settings…",
   "command.file.exit": "Exit",
   "command.edit.undo": "Undo",
   "command.edit.redo": "Redo",
@@ -134,6 +135,14 @@ export const en = {
   "window.restore": "Restore",
   "window.close": "Close",
   "window.untitled": "Untitled",
+
+  "settings.title": "Settings",
+  "settings.language": "Language",
+  "settings.rightClick": "Right-click",
+  "settings.shortcuts": "Shortcuts",
+  "settings.brush": "Brush",
+  "settings.other": "Other",
+  "settings.close": "Close",
 
   "newSprite.title": "New Sprite",
   "newSprite.width": "Width",

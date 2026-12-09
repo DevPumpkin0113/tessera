@@ -15,6 +15,7 @@ export const ko: Messages = {
   "command.file.save": "저장",
   "command.file.saveAs": "다른 이름으로 저장…",
   "command.file.exportPng": "PNG로 내보내기…",
+  "command.file.settings": "설정…",
   "command.file.exit": "끝내기",
   "command.edit.undo": "실행 취소",
   "command.edit.redo": "다시 실행",
@@ -136,6 +137,14 @@ export const ko: Messages = {
   "window.restore": "이전 크기로",
   "window.close": "닫기",
   "window.untitled": "제목 없음",
+
+  "settings.title": "설정",
+  "settings.language": "언어",
+  "settings.rightClick": "우클릭",
+  "settings.shortcuts": "단축키",
+  "settings.brush": "붓",
+  "settings.other": "기타",
+  "settings.close": "닫기",
 
   "newSprite.title": "새 스프라이트",
   "newSprite.width": "너비",

@@ -5,6 +5,7 @@ import { CanvasView } from "./CanvasView";
 import { ContextMenuHost } from "./ContextMenu";
 import { FrameStrip } from "./FrameStrip";
 import { NewSpriteDialog } from "./NewSpriteDialog";
+import { SettingsDialog } from "./SettingsDialog";
 import { SidePanel } from "./SidePanel";
 import { StatusBar } from "./StatusBar";
 import { TitleBar } from "./TitleBar";
@@ -38,6 +39,7 @@ function EditorShell() {
       <FrameStrip />
       <StatusBar />
       {editor.newSpriteOpen && <NewSpriteDialog />}
+      {editor.settingsOpen && <SettingsDialog />}
     </div>
   );
 }
@@ -46,7 +48,7 @@ function useKeyboard(editor: Editor) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // 입력란과 대화상자 안의 키는 그쪽에 둔다.
-      if (isTextField(event.target) || editor.newSpriteOpen) {
+      if (isTextField(event.target) || editor.dialogOpen) {
         return;
       }
       const handled = editor.keyDown({

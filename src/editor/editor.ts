@@ -229,6 +229,7 @@ export class Editor {
   /** 마우스 아래의 크기 조절 핸들. 커서 모양에 쓴다. */
   private hoverHandle: HandleHit | null = null;
   newSpriteOpen = false;
+  settingsOpen = false;
   readonly stats = new FrameStats();
   stress: StressDriver | null = null;
 
@@ -1945,6 +1946,7 @@ export class Editor {
     }
     const handlers: Partial<Record<CommandId, () => void>> = {
       "file.new": () => this.openNewSprite(),
+      "file.settings": () => this.openSettings(),
       "file.open": () => void this.open(),
       "file.save": () => void this.save(false),
       "file.saveAs": () => void this.save(true),
@@ -2040,6 +2042,21 @@ export class Editor {
   closeNewSprite(): void {
     this.newSpriteOpen = false;
     this.notify();
+  }
+
+  openSettings(): void {
+    this.settingsOpen = true;
+    this.notify();
+  }
+
+  closeSettings(): void {
+    this.settingsOpen = false;
+    this.notify();
+  }
+
+  /** 대화상자가 떠 있으면 단축키를 받지 않는다. */
+  get dialogOpen(): boolean {
+    return this.newSpriteOpen || this.settingsOpen;
   }
 
   /** New Sprite 확인. 크기가 틀리면 `false`를 돌려주고 창을 그대로 둔다. */

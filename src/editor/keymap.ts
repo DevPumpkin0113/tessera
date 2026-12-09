@@ -29,6 +29,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   "file.open": ["Ctrl+KeyO"],
   "file.save": ["Ctrl+KeyS"],
   "file.saveAs": ["Ctrl+Shift+KeyS"],
+  "file.settings": ["Ctrl+Comma"],
 
   "edit.undo": ["Ctrl+KeyZ"],
   "edit.redo": ["Ctrl+KeyY", "Ctrl+Shift+KeyZ"],
@@ -258,6 +259,11 @@ export class Keymap {
   }
 
   /** 메뉴·툴팁에 보일 첫 번째 키. 없으면 `undefined`. */
+  /** 명령에 붙은 모든 키의 표시 이름. */
+  labels(id: CommandId): string[] {
+    return this.chordsFor(id).map(formatChord);
+  }
+
   label(id: CommandId): string | undefined {
     const chord = this.chordsFor(id)[0];
     return chord ? formatChord(chord) : undefined;
