@@ -2,8 +2,6 @@ import {
   compositeRect,
   type Document,
   type FloatingPixels,
-  handleEdge,
-  HANDLES,
   type Mask,
   type PixelPos,
   type PixelRect,
@@ -38,8 +36,8 @@ export interface PaintOptions {
   /** 선택 외곽선. 떠 있는 픽셀을 옮기는 중이면 `dx`, `dy`만큼 옮겨 그린다. */
   selection: { mask: Mask; dx: number; dy: number } | null;
   overlay: Overlay | null;
-  /** 크기 조절 핸들을 둘레에 그릴 사각형(캔버스 픽셀). */
-  handles: PixelRect | null;
+  /** 변형 핸들의 캔버스 좌표(픽셀 모서리 기준, 실수). 틀을 돌리면 함께 돈다. */
+  handles: readonly { x: number; y: number }[] | null;
 }
 
 /**
@@ -229,19 +227,15 @@ function paintOverlay(
 function paintHandles(
   context: CanvasRenderingContext2D,
   layout: CanvasLayout,
-  rect: PixelRect,
+  points: readonly { x: number; y: number }[],
 ): void {
   const { originX, originY, zoom } = layout;
   const size = Math.round(HANDLE_SIZE * layout.area.scale);
   const half = Math.floor(size / 2);
   context.lineWidth = 1;
-  for (const handle of HANDLES) {
-    const x = Math.round(
-      originX + handleEdge(rect.x, rect.width, handle.sx) * zoom,
-    );
-    const y = Math.round(
-      originY + handleEdge(rect.y, rect.height, handle.sy) * zoom,
-    );
+  for (const point of points) {
+    const x = Math.round(originX + point.x * zoom);
+    const y = Math.round(originY + point.y * zoom);
     context.fillStyle = "#ffffff";
     context.fillRect(x - half, y - half, size, size);
     context.strokeStyle = "#000000";

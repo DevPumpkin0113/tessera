@@ -99,3 +99,20 @@ export function brushMask(brush: Brush): { mask: Mask; origin: PixelPos } {
   }
   return { mask, origin: { x: start, y: start } };
 }
+
+/** 점들을 담는 가장 작은 마스크. 직선 미리보기 외곽선에 쓴다. `origin`은 마스크 (0,0)의 캔버스 위치. */
+export function pointsMask(points: readonly PixelPos[]): {
+  mask: Mask;
+  origin: PixelPos;
+} {
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+  const width = Math.max(...xs) - left + 1;
+  const mask = new Mask(width, Math.max(...ys) - top + 1);
+  for (const { x, y } of points) {
+    mask.bits[(y - top) * width + (x - left)] = 1;
+  }
+  return { mask, origin: { x: left, y: top } };
+}

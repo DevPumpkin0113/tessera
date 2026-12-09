@@ -7,6 +7,9 @@ import {
   placeMask,
   rotateShaped,
   resizeRect,
+  normalizeAngle,
+  rotateFreeShaped,
+  rotatePoint,
   rotateRect,
   scaleShaped,
   type Shaped,
@@ -127,5 +130,105 @@ describe("resizeRect", () => {
       width: 12,
       height: 6,
     });
+  });
+});
+
+describe("rotateFreeShaped", () => {
+  it("uses lossless turns for multiples of 90", () => {
+    const source = numbered(3, 2);
+    expect(reds(rotateFreeShaped(source, 90))).toEqual(
+      reds(rotateShaped(source, 1)),
+    );
+    expect(reds(rotateFreeShaped(source, -90))).toEqual(
+      reds(rotateShaped(source, 3)),
+    );
+    expect(rotateFreeShaped(source, 360)).toBe(source);
+  });
+
+  it("grows to fit and keeps the size parity", () => {
+    const turned = rotateFreeShaped(numbered(4, 4), 45);
+    expect(turned.image.width % 2).toBe(0);
+    expect(turned.image.width).toBeGreaterThanOrEqual(6);
+    expect(turned.image.height).toBe(turned.image.width);
+    // 가운데 픽셀은 원본 가운데 근처에서 온다.
+    const mid = turned.image.width / 2;
+    const center = turned.image.at(mid * turned.image.width + mid).r;
+    expect([6, 7, 10, 11]).toContain(center);
+  });
+
+  it("keeps unselected and outside pixels empty", () => {
+    const turned = rotateFreeShaped(numbered(4, 4), 30);
+    expect(turned.shape.has(0, 0)).toBe(false);
+    expect(turned.image.at(0).a).toBe(0);
+  });
+});
+
+describe("rotatePoint", () => {
+  it("turns clockwise on screen", () => {
+    const p = rotatePoint({ x: 1, y: 0 }, { x: 0, y: 0 }, 90);
+    expect(p.x).toBeCloseTo(0);
+    expect(p.y).toBeCloseTo(1);
+  });
+
+  it("normalizes angles", () => {
+    expect(normalizeAngle(270)).toBe(-90);
+    expect(normalizeAngle(-180)).toBe(180);
+  });
+});
+
+describe("rotsprite rotation", () => {
+  function line(length: number): Shaped {
+    const image = new PixelImage(length, 1);
+    for (let i = 0; i < length; i++)
+      image.setAt(i, { r: 0, g: 0, b: 0, a: 255 });
+    const shape = new Mask(length, 1, new Uint8Array(length).fill(1));
+    return { image, shape };
+  }
+
+  function opaque(shaped: Shaped): { x: number; y: number }[] {
+    const points = [];
+    const { image } = shaped;
+    for (let y = 0; y < image.height; y++) {
+      for (let x = 0; x < image.width; x++) {
+        if (image.at(y * image.width + x).a > 0) points.push({ x, y });
+      }
+    }
+    return points;
+  }
+
+  it("keeps a thin line connected and about as long", () => {
+    const points = opaque(rotateFreeShaped(line(11), 45, "rotsprite"));
+    expect(points.length).toBeGreaterThanOrEqual(7);
+    expect(points.length).toBeLessThanOrEqual(11);
+    // 모든 점이 다른 점과 8방향으로 이어진다.
+    for (const p of points) {
+      const linked = points.some(
+        (q) => q !== p && Math.abs(q.x - p.x) <= 1 && Math.abs(q.y - p.y) <= 1,
+      );
+      expect(linked).toBe(true);
+    }
+  });
+
+  it("uses only colors from the source", () => {
+    const source = numbered(5, 4);
+    const turned = rotateFreeShaped(source, 30, "rotsprite");
+    const colors = new Set(reds(source).flat());
+    for (let i = 0; i < turned.image.width * turned.image.height; i++) {
+      const pixel = turned.image.at(i);
+      if (pixel.a > 0) expect(colors.has(pixel.r)).toBe(true);
+    }
+  });
+
+  it("matches the fast size and lossless quarter turns", () => {
+    const source = numbered(5, 4);
+    const fast = rotateFreeShaped(source, 30);
+    const smooth = rotateFreeShaped(source, 30, "rotsprite");
+    expect([smooth.image.width, smooth.image.height]).toEqual([
+      fast.image.width,
+      fast.image.height,
+    ]);
+    expect(reds(rotateFreeShaped(source, 90, "rotsprite"))).toEqual(
+      reds(rotateShaped(source, 1)),
+    );
   });
 });

@@ -202,3 +202,179 @@ export function handleEdge(
 ): number {
   return side < 0 ? start : side > 0 ? start + length : start + length / 2;
 }
+
+/** `degrees`(시계 방향)가 90도의 배수면 그 횟수(0~3), 아니면 `null`. */
+function quarterTurnsOf(degrees: number): 0 | QuarterTurns | null {
+  const turns = degrees / 90;
+  if (Math.abs(turns - Math.round(turns)) > 1e-9) return null;
+  return (((Math.round(turns) % 4) + 4) % 4) as 0 | QuarterTurns;
+}
+
+/** 각도를 (-180, 180]으로. */
+export function normalizeAngle(degrees: number): number {
+  const wrapped = (((degrees % 360) + 360) % 360) as number;
+  return wrapped > 180 ? wrapped - 360 : wrapped;
+}
+
+/** 임의 각도 회전 방식. `fast`는 최근접 픽셀, `rotsprite`는 8배로 키워 경계를 다듬은 뒤 돌린다. */
+export const ROTATION_ALGORITHMS = ["fast", "rotsprite"] as const;
+export type RotationAlgorithm = (typeof ROTATION_ALGORITHMS)[number];
+
+/** RotSprite가 그림을 키우는 배율. Scale2x를 세 번 건다. */
+const ROTSPRITE_SCALE = 8;
+/** 선택하지 않은 칸. 색 값(0 이상)과 겹치지 않는다. */
+const EMPTY_KEY = -1;
+/**
+ * RotSprite로 키운 그림. 키우기는 각도와 상관없어서, 같은 그림을 여러 각도로 돌리는 동안(핸들 회전)
+ * 한 번만 만든다. 그림 객체가 사라지면 함께 사라진다.
+ */
+const upscaled = new WeakMap<Shaped, Float64Array>();
+
+/**
+ * 시계 방향으로 `degrees`만큼 돌린다. 결과는 돌린 그림을 담는 크기로 커지고, 가운데가 원본 가운데와
+ * 같은 자리에 오도록 너비·높이의 홀짝을 원본과 맞춘다. 90도 배수는 손실 없는 `rotateShaped`를 쓴다.
+ * 어느 방식이든 원본에 있던 색만 쓴다.
+ */
+export function rotateFreeShaped(
+  source: Shaped,
+  degrees: number,
+  algorithm: RotationAlgorithm = "fast",
+): Shaped {
+  const turns = quarterTurnsOf(degrees);
+  if (turns === 0) return source;
+  if (turns !== null) return rotateShaped(source, turns);
+  const sw = source.image.width;
+  const sh = source.image.height;
+  const radians = (degrees * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const fit = (size: number, original: number) =>
+    size + ((size - original) % 2 === 0 ? 0 : 1);
+  const width = fit(
+    Math.ceil(Math.abs(sw * cos) + Math.abs(sh * sin) - 1e-9),
+    sw,
+  );
+  const height = fit(
+    Math.ceil(Math.abs(sw * sin) + Math.abs(sh * cos) - 1e-9),
+    sh,
+  );
+  // 키운 그림에서 고르면 결과 칸마다 8×8 칸의 가운데를 고르는 것과 같다(돌린 뒤 줄이기).
+  const scale = algorithm === "rotsprite" ? ROTSPRITE_SCALE : 1;
+  let keys = scale === 1 ? colorKeys(source) : upscaled.get(source);
+  if (!keys) {
+    keys = upscale(source, scale);
+    upscaled.set(source, keys);
+  }
+  const kw = sw * scale;
+  const kh = sh * scale;
+  const image = new PixelImage(width, height);
+  const shape = new Mask(width, height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      // 결과 칸 가운데를 원본 좌표로 되돌려 고른다.
+      const dx = x + 0.5 - width / 2;
+      const dy = y + 0.5 - height / 2;
+      const kx = Math.floor((dx * cos + dy * sin + sw / 2) * scale + 1e-9);
+      const ky = Math.floor((-dx * sin + dy * cos + sh / 2) * scale + 1e-9);
+      if (kx < 0 || ky < 0 || kx >= kw || ky >= kh) continue;
+      const key = keys[ky * kw + kx];
+      if (key === EMPTY_KEY) continue;
+      const to = y * width + x;
+      image.data[to * 4] = (key >>> 24) & 0xff;
+      image.data[to * 4 + 1] = (key >>> 16) & 0xff;
+      image.data[to * 4 + 2] = (key >>> 8) & 0xff;
+      image.data[to * 4 + 3] = key & 0xff;
+      shape.bits[to] = 1;
+    }
+  }
+  return { image, shape };
+}
+
+/** 칸마다 RGBA를 한 숫자로. 선택하지 않은 칸은 `EMPTY_KEY`. */
+function colorKeys(source: Shaped): Float64Array {
+  const { data } = source.image;
+  const bits = source.shape.bits;
+  const keys = new Float64Array(bits.length);
+  for (let i = 0; i < bits.length; i++) {
+    keys[i] = bits[i]
+      ? ((data[i * 4] << 24) |
+          (data[i * 4 + 1] << 16) |
+          (data[i * 4 + 2] << 8) |
+          data[i * 4 + 3]) >>>
+        0
+      : EMPTY_KEY;
+  }
+  return keys;
+}
+
+/** Scale2x를 거듭 걸어 `scale`(2의 거듭제곱)배로 키운다. 계단을 대각선으로 다듬고 새 색은 만들지 않는다. */
+function upscale(source: Shaped, scale: number): Float64Array {
+  let keys = colorKeys(source);
+  let width = source.image.width;
+  let height = source.image.height;
+  for (let s = 1; s < scale; s *= 2) {
+    keys = scale2x(keys, width, height);
+    width *= 2;
+    height *= 2;
+  }
+  return keys;
+}
+
+/**
+ * Scale2x(EPX 계열, 공개 알고리즘). 칸마다 위·왼쪽·오른쪽·아래 이웃을 보고, 두 이웃이 같고 반대쪽과 다르면
+ * 그 모서리 칸을 이웃 색으로 채워 계단을 대각선으로 바꾼다. 바깥은 빈 칸으로 본다.
+ */
+function scale2x(
+  keys: Float64Array,
+  width: number,
+  height: number,
+): Float64Array {
+  const out = new Float64Array(width * height * 4);
+  const ow = width * 2;
+  const at = (x: number, y: number) =>
+    x < 0 || y < 0 || x >= width || y >= height
+      ? EMPTY_KEY
+      : keys[y * width + x];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const p = keys[y * width + x];
+      const up = at(x, y - 1);
+      const left = at(x - 1, y);
+      const right = at(x + 1, y);
+      const down = at(x, y + 1);
+      let topLeft = p;
+      let topRight = p;
+      let bottomLeft = p;
+      let bottomRight = p;
+      if (up !== down && left !== right) {
+        if (left === up) topLeft = up;
+        if (up === right) topRight = right;
+        if (left === down) bottomLeft = left;
+        if (down === right) bottomRight = down;
+      }
+      const o = y * 2 * ow + x * 2;
+      out[o] = topLeft;
+      out[o + 1] = topRight;
+      out[o + ow] = bottomLeft;
+      out[o + ow + 1] = bottomRight;
+    }
+  }
+  return out;
+}
+
+/** `point`를 `center` 둘레로 시계 방향(화면 좌표, y가 아래) `degrees`만큼 돌린다. */
+export function rotatePoint(
+  point: { x: number; y: number },
+  center: { x: number; y: number },
+  degrees: number,
+): { x: number; y: number } {
+  const radians = (degrees * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const dx = point.x - center.x;
+  const dy = point.y - center.y;
+  return {
+    x: center.x + dx * cos - dy * sin,
+    y: center.y + dx * sin + dy * cos,
+  };
+}

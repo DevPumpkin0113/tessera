@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { brushMask, brushOffsets, stampPoints } from "./brush";
+import { brushMask, brushOffsets, pointsMask, stampPoints } from "./brush";
 
 function grid(size: number, shape: "circle" | "square"): string[] {
   const { mask } = brushMask({ size, shape });
@@ -48,5 +48,17 @@ describe("brush", () => {
       { size: 2, shape: "square" },
     );
     expect(points).toHaveLength(6);
+  });
+});
+
+describe("pointsMask", () => {
+  it("covers the points with the smallest mask", () => {
+    const { mask, origin } = pointsMask([
+      { x: 3, y: 5 },
+      { x: 4, y: 6 },
+    ]);
+    expect(origin).toEqual({ x: 3, y: 5 });
+    expect([mask.width, mask.height]).toEqual([2, 2]);
+    expect(Array.from(mask.bits)).toEqual([1, 0, 0, 1]);
   });
 });

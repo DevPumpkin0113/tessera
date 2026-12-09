@@ -11,6 +11,8 @@ import {
   INK_MODES,
   MAX_OPACITY,
   MAX_TOLERANCE,
+  ROTATION_ALGORITHMS,
+  type RotationAlgorithm,
   SIMPLE_INK,
 } from "../core";
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE, type TextStyle } from "./text";
@@ -46,6 +48,8 @@ export interface ToolSettings {
   fill: RegionSettings;
   /** 자동 선택이 영역을 고르는 방법. */
   wand: RegionSettings;
+  /** 선택 영역을 임의 각도로 돌리는 방법. 끄는 동안은 늘 빠른 방법으로 보여 준다. */
+  rotation: RotationAlgorithm;
   text: string;
   textStyle: TextStyle;
 }
@@ -86,6 +90,7 @@ export const DEFAULT_TOOL_SETTINGS: ToolSettings = {
   shapeFilled: false,
   fill: DEFAULT_REGION,
   wand: DEFAULT_REGION,
+  rotation: "rotsprite",
   text: "Text",
   textStyle: { font: "monospace", size: 12 },
 };
@@ -192,6 +197,7 @@ const TOOL_READERS: { [K in keyof ToolSettings]: Reader<ToolSettings[K]> } = {
   shapeFilled: bool,
   fill: region,
   wand: region,
+  rotation: oneOf(ROTATION_ALGORITHMS),
   text: text(MAX_TEXT_LENGTH),
   textStyle,
 };

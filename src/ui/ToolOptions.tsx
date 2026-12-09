@@ -16,6 +16,8 @@ import {
   MAX_OPACITY,
   MAX_TOLERANCE,
   MIN_BRUSH_SIZE,
+  ROTATION_ALGORITHMS,
+  type RotationAlgorithm,
 } from "../core";
 import {
   type EyedropperSettings,
@@ -88,7 +90,10 @@ function FloatingOptions() {
   const editor = useEditor();
   return (
     <>
-      <span className="hint">Drag to move.</span>
+      <AngleOption />
+      <span className="hint">
+        Drag to move, handles to resize, outside a corner to rotate.
+      </span>
       <button
         type="button"
         className="text-button"
@@ -117,6 +122,7 @@ function CurrentToolOptions() {
     return (
       <>
         {tool === "magicWand" && <RegionOptions target="wand" />}
+        {editor.hasSelection && <AngleOption />}
         <span className="hint">
           Shift adds, Alt subtracts. Drag inside the selection to move it.
         </span>
@@ -124,6 +130,16 @@ function CurrentToolOptions() {
     );
   }
   switch (tool) {
+    case "move":
+      return (
+        <>
+          {editor.hasSelection && <AngleOption />}
+          <span className="hint">
+            Moves the selection, or the whole layer without one. Hold Ctrl in
+            other tools.
+          </span>
+        </>
+      );
     case "fill":
       return (
         <>
@@ -179,6 +195,79 @@ function CurrentToolOptions() {
       return null;
   }
 }
+
+/** 선택한 픽셀의 회전 각도. 바꾸면 선택을 떼어 내 돌린다. */
+function AngleOption() {
+  const editor = useEditor();
+  const angle = editor.floatingAngle;
+  const commit = (input: HTMLInputElement) => {
+    const value = Number(input.value);
+    if (input.value.trim() !== "" && value !== angle) editor.setAngle(value);
+    input.value = String(editor.floatingAngle);
+  };
+  return (
+    <>
+      <label
+        className="option-field"
+        title="Rotation in degrees, clockwise. Drag outside a corner handle to rotate; Shift snaps to 15°."
+      >
+        Angle
+        <input
+          // 핸들로 돌리면 입력란도 새 값으로 다시 그린다.
+          key={angle}
+          className="option-input number"
+          type="number"
+          min={-180}
+          max={180}
+          defaultValue={angle}
+          onBlur={(event) => commit(event.currentTarget)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+        />
+      </label>
+      <label
+        className="option-field"
+        title={ROTATION_TITLES[editor.settings.rotation]}
+      >
+        Rotation
+        <select
+          className="option-input"
+          value={editor.settings.rotation}
+          onChange={(event) => {
+            editor.updateSettings({
+              rotation: event.target.value as RotationAlgorithm,
+            });
+            // 선택 상자가 초점을 갖고 있으면 단축키가 먹지 않는다.
+            event.target.blur();
+          }}
+        >
+          {ROTATION_ALGORITHMS.map((algorithm) => (
+            <option
+              key={algorithm}
+              value={algorithm}
+              title={ROTATION_TITLES[algorithm]}
+            >
+              {ROTATION_LABELS[algorithm]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="separator" />
+    </>
+  );
+}
+
+const ROTATION_LABELS: Record<RotationAlgorithm, string> = {
+  fast: "Fast",
+  rotsprite: "RotSprite",
+};
+
+const ROTATION_TITLES: Record<RotationAlgorithm, string> = {
+  fast: "Nearest pixel. Quick, but lines can break near 45°",
+  rotsprite:
+    "Smooths edges at 8x before rotating. Cleaner lines, no new colors",
+};
 
 /** 붓 크기와 모양. 지우개는 자기 붓을, 나머지 붓 도구는 같은 붓을 바꾼다. */
 function BrushOptions() {
