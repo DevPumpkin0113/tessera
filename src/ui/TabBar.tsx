@@ -1,0 +1,52 @@
+import { IconX } from "@tabler/icons-react";
+import { MouseButton } from "../editor/editor";
+import { commandTitle } from "./menus";
+import { useEditor } from "./useEditor";
+
+/** 캔버스 위의 열린 문서 탭. 가운데 버튼으로 눌러도 닫힌다. */
+export function TabBar() {
+  const editor = useEditor();
+  return (
+    <div className="tab-bar" role="tablist">
+      {editor.tabs.map((tab) => {
+        const active = tab.id === editor.activeTabId;
+        const name = editor.tabName(tab);
+        return (
+          <div
+            key={tab.id}
+            role="tab"
+            aria-selected={active}
+            className={`doc-tab ${active ? "active" : ""}`}
+            title={tab.path ?? name}
+            onMouseDown={(event) => {
+              event.preventDefault();
+              if (event.button === MouseButton.Left) editor.selectTab(tab.id);
+            }}
+            onAuxClick={(event) => {
+              if (event.button === MouseButton.Middle) {
+                void editor.closeTab(tab.id);
+              }
+            }}
+          >
+            <span className="doc-tab-name">{name}</span>
+            {editor.tabModified(tab) && (
+              <span className="doc-tab-modified" aria-hidden="true">
+                ●
+              </span>
+            )}
+            <button
+              type="button"
+              className="doc-tab-close"
+              title={commandTitle(editor, "file.close")}
+              aria-label={commandTitle(editor, "file.close")}
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={() => void editor.closeTab(tab.id)}
+            >
+              <IconX size={12} stroke={2} />
+            </button>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

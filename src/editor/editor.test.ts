@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { PixelImage } from "../core";
 
 // 창 제목·설정 저장 등이 Tauri를 부르지 않게 한다.
 vi.mock("./platform", async (importOriginal) => {
@@ -9,13 +10,29 @@ vi.mock("./platform", async (importOriginal) => {
     setWindowTitle: vi.fn(resolved),
     writeConfigFile: vi.fn(resolved),
     showError: vi.fn(resolved),
+    askSaveChanges: vi.fn(() => Promise.resolve(saveAnswer)),
+    askReload: vi.fn(() => Promise.resolve(reloadAnswer)),
+    fileStamp: vi.fn(() => Promise.resolve(diskStamp)),
+    loadImage: vi.fn(() => Promise.resolve(new PixelImage(3, 3))),
+    onFolderChanged: vi.fn((handle: (paths: string[]) => void) => {
+      folderChanged = handle;
+      return Promise.resolve();
+    }),
   };
 });
+
+let reloadAnswer = false;
+let diskStamp: string | null = "1";
+let folderChanged: (paths: string[]) => void = () => {};
+
+/** 저장 확인 창의 답. 시험마다 정한다. */
+let saveAnswer: "save" | "discard" | "cancel" = "cancel";
 
 // 그리기 예약은 이 시험과 상관없어 아무것도 하지 않게 둔다.
 vi.stubGlobal("requestAnimationFrame", vi.fn());
 
 const { Editor } = await import("./editor");
+const platform = await import("./platform");
 
 const POINT = { x: 10, y: 10 };
 const WHEEL_DOWN = 100;
@@ -27,6 +44,7 @@ function pencilEditor() {
     zoom: 4,
     bench: false,
     noise: false,
+    open: null,
   });
   editor.setTool("pencil");
   editor.setBrush("pencil", { size: 4 });
@@ -49,5 +67,104 @@ describe("Editor.wheel", () => {
     editor.wheel(POINT, WHEEL_UP);
     expect(editor.viewport.zoom).toBeGreaterThan(4);
     expect(editor.appSettings.tools.brush.size).toBe(4);
+  });
+});
+
+describe("Editor tabs", () => {
+  const scribble = (editor: InstanceType<typeof Editor>) =>
+    editor.applyAgentOps([{ op: "pixels", points: [[0, 0]], color: 1 }]);
+
+  it("reuses the untouched starting tab, then opens new ones beside it", async () => {
+    const editor = pencilEditor();
+    await editor.createSprite(8, 8);
+    expect(editor.tabs).toHaveLength(1);
+    expect(editor.document.width).toBe(8);
+    scribble(editor);
+    await editor.createSprite(4, 4);
+    expect(editor.tabs).toHaveLength(2);
+    expect(editor.document.width).toBe(4);
+    editor.stepTab(1);
+    expect(editor.document.width).toBe(8);
+  });
+
+  it("keeps undo history and palette per tab", async () => {
+    const editor = pencilEditor();
+    scribble(editor);
+    const first = editor.activeTabId;
+    await editor.createSprite(4, 4);
+    editor.palette.add({ r: 1, g: 2, b: 3, a: 255 });
+    expect(editor.document.canUndo()).toBe(false);
+    editor.selectTab(first);
+    expect(editor.document.canUndo()).toBe(true);
+    expect(editor.palette.colors).toHaveLength(16);
+  });
+
+  it("asks before closing a modified tab and keeps it on cancel", async () => {
+    const editor = pencilEditor();
+    scribble(editor);
+    saveAnswer = "cancel";
+    await editor.closeTab();
+    expect(editor.tabs).toHaveLength(1);
+    expect(editor.modified).toBe(true);
+    saveAnswer = "discard";
+    await editor.closeTab();
+    expect(platform.askSaveChanges).toHaveBeenCalledTimes(2);
+    // 마지막 탭을 닫으면 빈 새 문서가 남는다.
+    expect(editor.tabs).toHaveLength(1);
+    expect(editor.modified).toBe(false);
+    expect(editor.path).toBeNull();
+  });
+
+  it("asks for every modified tab when the window closes", async () => {
+    vi.mocked(platform.askSaveChanges).mockClear();
+    const editor = pencilEditor();
+    scribble(editor);
+    await editor.createSprite(4, 4);
+    scribble(editor);
+    await editor.createSprite(4, 4);
+    saveAnswer = "discard";
+    expect(await editor.shouldClose()).toBe(true);
+    expect(platform.askSaveChanges).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Editor external file changes", () => {
+  /** 바깥 변경 알림을 보내고 처리가 끝나기를 기다린다. */
+  async function change(path: string) {
+    folderChanged([path]);
+    await vi.waitFor(() => expect(platform.fileStamp).toHaveBeenCalled());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  it("reloads an unmodified tab and asks before dropping app edits", async () => {
+    const editor = pencilEditor();
+    diskStamp = "1";
+    await editor.startProject("C:/art/a.png");
+    expect(editor.path).toBe("C:/art/a.png");
+    const original = editor.document;
+
+    // 앱 저장과 같은 표시면 무시한다.
+    vi.mocked(platform.fileStamp).mockClear();
+    await change("c:\\art\\a.png");
+    expect(editor.document).toBe(original);
+
+    diskStamp = "2";
+    vi.mocked(platform.fileStamp).mockClear();
+    await change("c:\\art\\a.png");
+    expect(editor.document).not.toBe(original);
+    expect(platform.askReload).not.toHaveBeenCalled();
+
+    editor.applyAgentOps([{ op: "pixels", points: [[0, 0]], color: 1 }]);
+    const edited = editor.document;
+    diskStamp = "3";
+    reloadAnswer = false;
+    vi.mocked(platform.fileStamp).mockClear();
+    await change("C:/art/a.png");
+    expect(platform.askReload).toHaveBeenCalledTimes(1);
+    expect(editor.document).toBe(edited);
+    // 같은 변경으로는 다시 묻지 않는다.
+    vi.mocked(platform.fileStamp).mockClear();
+    await change("C:/art/a.png");
+    expect(platform.askReload).toHaveBeenCalledTimes(1);
   });
 });

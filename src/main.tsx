@@ -15,6 +15,7 @@ const DEFAULT_OPTIONS: StartupOptions = {
   zoom: null,
   bench: false,
   noise: false,
+  open: null,
 };
 
 // 브라우저 기본 우클릭 메뉴(뒤로·새로고침·검사 등)는 어디서도 띄우지 않는다.
@@ -33,7 +34,8 @@ async function start() {
   }
   const editor = new Editor(options);
   void editor.loadKeymap();
-  void editor.loadSettings();
+  // 지난번 프로젝트는 설정을 읽은 뒤에 연다.
+  void editor.loadSettings().then(() => editor.startProject(options.open));
   void editor.checkForUpdate();
   void startLive(editor);
   createRoot(document.getElementById("root")!).render(

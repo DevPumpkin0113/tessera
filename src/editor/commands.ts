@@ -25,9 +25,13 @@ interface CommandInfo {
 const BASE_COMMANDS = {
   "file.new": {},
   "file.open": {},
+  "file.openFolder": {},
   "file.save": {},
   "file.saveAs": {},
   "file.exportPng": {},
+  "file.close": {},
+  "file.nextTab": {},
+  "file.previousTab": {},
   "file.settings": {},
   "file.exit": {},
 
@@ -59,6 +63,7 @@ const BASE_COMMANDS = {
   "view.tileGrid": {},
   "view.gridSettings": {},
   "view.onionSkin": {},
+  "view.filePanel": {},
   "view.zoomIn": { repeat: true },
   "view.zoomOut": { repeat: true },
   "view.fit": {},

@@ -99,9 +99,19 @@ export class Viewport {
   }
 
   /** 캔버스 전체가 영역 안에 들어가는 가장 큰 확대 단계로 바꾸고 가운데에 놓는다. */
-  fit(area: ViewArea, canvasWidth: number, canvasHeight: number): void {
+  /**
+   * 캔버스가 다 보이는 가장 큰 단계로 맞춘다.
+   * `bottomInset`(CSS 픽셀)은 아래쪽에 떠 있는 막대 자리로, 그만큼 비운 영역 가운데에 놓는다.
+   */
+  fit(
+    area: ViewArea,
+    canvasWidth: number,
+    canvasHeight: number,
+    bottomInset = 0,
+  ): void {
+    const inset = Math.min(Math.max(bottomInset, 0), area.height / 2);
     const areaWidth = area.width * area.scale;
-    const areaHeight = area.height * area.scale;
+    const areaHeight = (area.height - inset) * area.scale;
     let index = 0;
     ZOOM_LEVELS.forEach((zoom, i) => {
       if (
@@ -113,7 +123,7 @@ export class Viewport {
     });
     this.zoomIndex = index;
     this.panX = 0;
-    this.panY = 0;
+    this.panY = (-inset / 2) * area.scale;
   }
 
   /** 캔버스 영역으로 이번 프레임의 배치를 계산한다. */

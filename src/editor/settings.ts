@@ -105,6 +105,12 @@ export interface AppSettings {
   /** 칸 격자(보기 → 격자 설정). */
   grid: GridSettings;
   tools: ToolSettings;
+  /** 캔버스 위 도구 막대를 펼쳐 모든 도구를 보인다. 접으면 주요 도구만 보인다. */
+  toolsExpanded: boolean;
+  /** 왼쪽 파일 패널을 보인다. 프로젝트를 열었을 때만 뜬다. */
+  filePanel: boolean;
+  /** 마지막으로 연 프로젝트 폴더. 시작할 때 다시 연다. */
+  project: string | null;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -112,6 +118,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   rightClick: "erase",
   grid: DEFAULT_GRID,
   tools: DEFAULT_TOOL_SETTINGS,
+  toolsExpanded: false,
+  filePanel: true,
+  project: null,
 };
 
 export function defaultSettings(): AppSettings {
@@ -256,6 +265,17 @@ export function parseSettings(value: unknown): {
       else problems.push("invalid grid setting");
     } else if (key === "tools") {
       problems.push(...readTools(entry, settings.tools));
+    } else if (key === "filePanel") {
+      const visible = bool(entry);
+      if (visible !== undefined) settings.filePanel = visible;
+      else problems.push("filePanel must be true or false");
+    } else if (key === "project") {
+      if (entry === null || typeof entry === "string") settings.project = entry;
+      else problems.push("project must be a folder path or null");
+    } else if (key === "toolsExpanded") {
+      const expanded = bool(entry);
+      if (expanded !== undefined) settings.toolsExpanded = expanded;
+      else problems.push("toolsExpanded must be true or false");
     } else {
       problems.push(`unknown setting: ${key}`);
     }

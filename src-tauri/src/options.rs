@@ -4,7 +4,8 @@ use serde::Serialize;
 
 use crate::file::MAX_IMAGE_SIDE;
 
-pub const USAGE: &str = "usage: tessera [--canvas <size>] [--zoom <n>] [--bench] [--noise]";
+pub const USAGE: &str =
+    "usage: tessera [<file or folder>] [--canvas <size>] [--zoom <n>] [--bench] [--noise]";
 
 /// 화면 쪽이 시작할 때 읽는 설정. 값이 없으면 화면 쪽 기본값을 쓴다.
 #[derive(Debug, Default, PartialEq, Eq, Serialize)]
@@ -16,6 +17,8 @@ pub struct StartupOptions {
     pub bench: bool,
     /// 캔버스를 노이즈로 채운다. 성능 측정용.
     pub noise: bool,
+    /// 시작할 때 열 파일이나 폴더(프로젝트).
+    pub open: Option<String>,
 }
 
 pub fn parse(args: impl IntoIterator<Item = String>) -> Result<StartupOptions, String> {
@@ -33,7 +36,9 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<StartupOptions, S
             "--zoom" => options.zoom = Some(number(&arg, args.next())?),
             "--bench" => options.bench = true,
             "--noise" => options.noise = true,
-            other => return Err(format!("unknown argument: {other}")),
+            other if other.starts_with("--") => return Err(format!("unknown argument: {other}")),
+            _ if options.open.is_some() => return Err("give one file or folder".into()),
+            _ => options.open = Some(arg),
         }
     }
     Ok(options)
@@ -65,6 +70,7 @@ mod tests {
                 zoom: Some(3),
                 bench: true,
                 noise: true,
+                open: None,
             })
         );
     }
@@ -75,5 +81,12 @@ mod tests {
         assert!(parse(args(&["--canvas"])).is_err());
         assert!(parse(args(&["--zoom", "x"])).is_err());
         assert!(parse(args(&["--what"])).is_err());
+        assert!(parse(args(&["a.png", "b.png"])).is_err());
+    }
+
+    #[test]
+    fn takes_one_path_to_open() {
+        let options = parse(args(&["C:/art/game", "--zoom", "2"])).unwrap();
+        assert_eq!(options.open.as_deref(), Some("C:/art/game"));
     }
 }

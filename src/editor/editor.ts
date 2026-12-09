@@ -96,6 +96,10 @@ import {
 
 const DEFAULT_CANVAS_SIZE = 32;
 const DEFAULT_ZOOM = 16;
+/** 화면 맞춤에서 캔버스 아래 떠 있는 도구 막대(`.tool-strip`) 자리로 비우는 높이(CSS 픽셀). */
+const TOOL_BAR_INSET = 56;
+/** 바깥에서 바뀐 파일을 다시 읽기 전, 그리던 획이 끝났는지 보는 간격. */
+const RELOAD_POLL_MS = 50;
 /** `--bench`에서 자동 획을 그리며 재는 시간. */
 const BENCH_DURATION_MS = 5000;
 /** 어니언 스킨으로 앞뒤 프레임을 비쳐 그리는 불투명도. */
@@ -206,17 +210,45 @@ type Drag =
 /** 마우스 아래의 변형 핸들. */
 type HandleHit = { kind: "resize"; handle: Handle } | { kind: "rotate" };
 
-export class Editor {
+/**
+ * 열린 문서 하나(탭). 실행 취소 기록은 문서가, 팔레트·확대 상태는 탭이 따로 갖는다.
+ * 지금 탭의 값은 `Editor`의 `document`·`path`·`palette`·`viewport`로 읽는다.
+ */
+export interface DocumentTab {
+  readonly id: number;
   document: Document;
   /** 문서 파일 위치. 아직 저장하지 않았으면 `null`. */
-  path: string | null = null;
-  readonly viewport: Viewport;
+  path: string | null;
+  palette: Palette;
+  /** 저장한 뒤 팔레트를 바꿨는지. 팔레트 편집은 실행 취소 기록에 없어 따로 센다. */
+  paletteChanged: boolean;
+  viewport: Viewport;
+  /** 마지막으로 읽거나 저장했을 때의 파일 표시(`platform.fileStamp`). 바깥 변경을 앱 저장과 가린다. */
+  diskStamp: string | null;
+}
+
+/** 열린 프로젝트(폴더)와 그 안의 파일 목록. */
+export interface Project {
+  root: string;
+  listing: platform.FolderListing;
+}
+
+/** 대소문자와 구분자가 달라도 같은 Windows 경로로 본다. */
+function samePathKey(path: string): string {
+  const slashes = path.replaceAll("\\", "/");
+  return /^[a-z]:/i.test(slashes) ? slashes.toLowerCase() : slashes;
+}
+
+export class Editor {
+  /** 열린 문서들. 늘 하나 이상이다. */
+  tabs: DocumentTab[] = [];
+  private tab!: DocumentTab;
+  private nextTabId = 1;
   tool: ToolId = "pencil";
   foreground: Rgba = BLACK;
   background: Rgba = WHITE;
   /** 색 선택기가 바꾸는 색. */
   editingSlot: ColorSlot = "foreground";
-  readonly palette = new Palette();
   keymap = new Keymap(DEFAULT_BINDINGS);
   showGrid = true;
   /** 칸 격자. 칸 크기와 모양은 `appSettings.grid`. */
@@ -247,8 +279,6 @@ export class Editor {
   private busy = false;
   /** 잠깐 보여 줄 알림. `id`가 바뀌면 같은 문구라도 다시 보인다(반짝임을 다시 튼다). */
   notice: Notice | null = null;
-  /** 저장한 뒤 팔레트를 바꿨는지. */
-  private paletteChanged = false;
   private area: ViewArea | null = null;
   private context: CanvasRenderingContext2D | null = null;
   private readonly renderer = new CanvasRenderer();
@@ -265,14 +295,163 @@ export class Editor {
   constructor(options: platform.StartupOptions) {
     this.applyLanguage();
     const size = options.canvasSize ?? DEFAULT_CANVAS_SIZE;
-    this.document = options.noise
-      ? Document.fromImage(noiseImage(size, size, this.palette.colors))
-      : Document.blank(size, size);
-    this.viewport = new Viewport(options.zoom ?? DEFAULT_ZOOM);
+    const palette = new Palette();
+    this.addTab(
+      options.noise
+        ? Document.fromImage(noiseImage(size, size, palette.colors))
+        : Document.blank(size, size),
+      null,
+      palette,
+      new Viewport(options.zoom ?? DEFAULT_ZOOM),
+    );
     if (options.bench) {
       this.bench = true;
       this.stress = new StressDriver(this.palette.colors);
     }
+  }
+
+  // ---- 탭 ----
+
+  get document(): Document {
+    return this.tab.document;
+  }
+
+  get path(): string | null {
+    return this.tab.path;
+  }
+
+  get palette(): Palette {
+    return this.tab.palette;
+  }
+
+  get viewport(): Viewport {
+    return this.tab.viewport;
+  }
+
+  private get paletteChanged(): boolean {
+    return this.tab.paletteChanged;
+  }
+
+  private set paletteChanged(changed: boolean) {
+    this.tab.paletteChanged = changed;
+  }
+
+  get activeTabId(): number {
+    return this.tab.id;
+  }
+
+  /** 탭 이름: 파일 이름, 저장한 적 없으면 "제목 없음". */
+  tabName(tab: DocumentTab): string {
+    return tab.path ? platform.fileName(tab.path) : t("window.untitled");
+  }
+
+  tabModified(tab: DocumentTab): boolean {
+    return tab.document.isModified() || tab.paletteChanged;
+  }
+
+  /** 지금 탭 바로 뒤에 탭을 만들고 연다. */
+  private addTab(
+    document: Document,
+    path: string | null,
+    palette: Palette,
+    viewport = new Viewport(
+      this.tabs.length > 0 ? this.viewport.zoom : DEFAULT_ZOOM,
+    ),
+  ): void {
+    const tab: DocumentTab = {
+      id: this.nextTabId++,
+      document,
+      path,
+      palette,
+      paletteChanged: false,
+      viewport,
+      diskStamp: null,
+    };
+    const index = this.tabs.indexOf(this.tab);
+    this.tabs.splice(index + 1, 0, tab);
+    if (this.tabs.length === 1) {
+      this.tab = tab;
+      return;
+    }
+    this.activateTab(tab);
+    this.fitToArea();
+  }
+
+  /**
+   * 새로 만들거나 연 문서를 탭으로 띄운다.
+   * 지금 탭이 손대지 않은 "제목 없음"이면 그 자리를 쓴다(시작할 때 뜨는 빈 문서가 쌓이지 않게).
+   */
+  private openDocument(
+    document: Document,
+    path: string | null,
+    palette: Palette,
+  ): void {
+    const replaceable =
+      this.tab.path === null &&
+      !this.modified &&
+      !this.document.canUndo() &&
+      this.floating === null;
+    const previous = this.tab;
+    this.addTab(document, path, palette);
+    if (replaceable) {
+      this.tabs.splice(this.tabs.indexOf(previous), 1);
+    }
+    this.notify();
+  }
+
+  selectTab(id: number): void {
+    const tab = this.tabs.find((candidate) => candidate.id === id);
+    if (!tab || tab === this.tab) return;
+    this.activateTab(tab);
+    this.notify();
+  }
+
+  /** 옆 탭으로. 끝에서는 반대쪽 끝으로 돈다. */
+  stepTab(delta: number): void {
+    const count = this.tabs.length;
+    const index = this.tabs.indexOf(this.tab);
+    this.selectTab(this.tabs[(index + delta + count) % count].id);
+  }
+
+  /** 탭을 닫는다. 저장하지 않은 변경이 있으면 먼저 묻는다. 마지막 탭을 닫으면 빈 문서가 남는다. */
+  closeTab(id: number = this.tab.id): Promise<void> {
+    return this.withBusy(async () => {
+      const tab = this.tabs.find((candidate) => candidate.id === id);
+      if (!tab) return;
+      // 어느 문서를 묻는지 보이게 그 탭으로 옮긴 뒤 묻는다.
+      this.selectTab(tab.id);
+      if (!(await this.confirmDiscard())) return;
+      const index = this.tabs.indexOf(tab);
+      if (this.tabs.length === 1) {
+        this.openDocument(
+          Document.blank(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE),
+          null,
+          new Palette(),
+        );
+        this.tabs.splice(this.tabs.indexOf(tab), 1);
+      } else {
+        this.tabs.splice(index, 1);
+        this.activateTab(this.tabs[Math.min(index, this.tabs.length - 1)]);
+      }
+      this.notify();
+    });
+  }
+
+  /** 탭을 바꾼다. 옮기던 픽셀은 내려놓고, 끌기·재생처럼 그 문서에 묶인 동작은 끝낸다. */
+  private activateTab(tab: DocumentTab): void {
+    if (this.tab) {
+      this.stopStress();
+      this.stopPlayback();
+      this.commitFloating();
+    }
+    this.drag = null;
+    this.floating = null;
+    this.lastPoint = null;
+    this.hover = null;
+    this.hoverHandle = null;
+    this.tab = tab;
+    this.stats.reset();
+    tab.document.markAllDirty();
   }
 
   // ---- React 연결 ----
@@ -703,6 +882,21 @@ export class Editor {
     this.notify();
   }
 
+  get toolsExpanded(): boolean {
+    return this.appSettings.toolsExpanded;
+  }
+
+  toggleToolsExpanded(): void {
+    this.appSettings.toolsExpanded = !this.appSettings.toolsExpanded;
+    this.notify();
+    this.scheduleSettingsSave();
+  }
+
+  /** 마우스로 그리거나 끄는 중이다. 캔버스 위 막대를 흐리게 해 아래 그림이 보이게 한다. */
+  get dragging(): boolean {
+    return this.drag !== null;
+  }
+
   toggleTileGrid(): void {
     this.showTileGrid = !this.showTileGrid;
     this.notify();
@@ -742,7 +936,12 @@ export class Editor {
 
   fitToArea(): void {
     if (this.area) {
-      this.viewport.fit(this.area, this.document.width, this.document.height);
+      this.viewport.fit(
+        this.area,
+        this.document.width,
+        this.document.height,
+        TOOL_BAR_INSET,
+      );
       this.notify();
     }
   }
@@ -1965,6 +2164,8 @@ export class Editor {
         return { checked: this.showTileGrid, enabled: true };
       case "view.onionSkin":
         return { checked: this.onionSkin, enabled: true };
+      case "view.filePanel":
+        return { checked: this.filePanelVisible, enabled: true };
       case "view.stress":
         return { checked: this.stress !== null, enabled: true };
       case "frame.play":
@@ -2043,6 +2244,11 @@ export class Editor {
       "file.save": () => void this.save(false),
       "file.saveAs": () => void this.save(true),
       "file.exportPng": () => void this.exportPng(),
+      "file.close": () => void this.closeTab(),
+      "file.openFolder": () => void this.openFolder(),
+      "view.filePanel": () => this.toggleFilePanel(),
+      "file.nextTab": () => this.stepTab(1),
+      "file.previousTab": () => this.stepTab(-1),
       "file.exit": () => void platform.controlWindow("close"),
       "edit.undo": () => this.undo(),
       "edit.redo": () => this.redo(),
@@ -2120,12 +2326,12 @@ export class Editor {
   // ---- 파일 ----
 
   get displayName(): string {
-    return this.path ? platform.fileName(this.path) : t("window.untitled");
+    return this.tabName(this.tab);
   }
 
-  /** 문서나 팔레트를 저장한 뒤 바꿨는지. 팔레트 편집은 실행 취소 기록에 없어 따로 센다. */
+  /** 지금 문서나 팔레트를 저장한 뒤 바꿨는지. */
   get modified(): boolean {
-    return this.document.isModified() || this.paletteChanged;
+    return this.tabModified(this.tab);
   }
 
   openNewSprite(): void {
@@ -2197,48 +2403,213 @@ export class Editor {
       return false;
     }
     this.closeNewSprite();
-    await this.withBusy(async () => {
-      if (await this.confirmDiscard()) {
-        this.replaceDocument(Document.blank(width, height), null);
-      }
-    });
+    // 새 문서는 지금 쓰던 팔레트로 시작한다.
+    this.openDocument(
+      Document.blank(width, height),
+      null,
+      new Palette(this.palette.colors),
+    );
     return true;
   }
 
   async open(): Promise<void> {
     await this.withBusy(async () => {
-      if (!(await this.confirmDiscard())) {
-        return;
-      }
       const path = await platform.chooseOpenPath();
-      if (!path) {
-        return;
-      }
-      let warnings: string[] = [];
-      try {
-        if (platform.isSpritePath(path)) {
-          const loaded = await platform.loadSprite(path);
-          this.replaceDocument(documentFromSprite(loaded.sprite), path);
-          if (loaded.sprite.palette.length > 0) {
-            this.palette.replaceAll(loaded.sprite.palette);
-          }
-          warnings = loaded.warnings;
-        } else {
-          const image = await platform.loadImage(path);
-          this.replaceDocument(Document.fromImage(image), path);
-        }
-      } catch (error) {
-        await platform.showError(t("error.open"), `${path}\n${error}`);
-        return;
-      }
-      this.notify();
-      if (warnings.length > 0) {
-        await platform.showInfo(
-          t("dialog.featuresDroppedTitle"),
-          `${t("dialog.featuresDroppedBody", { name: platform.fileName(path) })}\n\n${warnings.join("\n")}`,
-        );
-      }
+      if (path) await this.openPath(path);
     });
+  }
+
+  /** 파일을 탭으로 연다. 이미 열려 있으면 그 탭으로 옮긴다. */
+  private async openPath(path: string): Promise<void> {
+    const open = this.tabs.find(
+      (tab) => tab.path !== null && samePathKey(tab.path) === samePathKey(path),
+    );
+    if (open) {
+      this.selectTab(open.id);
+      return;
+    }
+    const loaded = await this.loadFile(path, this.palette.colors);
+    if (!loaded) return;
+    this.openDocument(loaded.document, path, loaded.palette);
+    this.tab.diskStamp = await platform.fileStamp(path);
+    await this.reportDroppedFeatures(path, loaded.warnings);
+  }
+
+  /**
+   * 파일을 읽는다. 팔레트가 없는 파일(PNG 등)은 `fallbackPalette`를 이어 쓴다.
+   * 읽지 못하면 오류 창을 띄우고 `null`.
+   */
+  private async loadFile(
+    path: string,
+    fallbackPalette: readonly Rgba[],
+  ): Promise<{
+    document: Document;
+    palette: Palette;
+    warnings: string[];
+  } | null> {
+    try {
+      if (platform.isSpritePath(path)) {
+        const loaded = await platform.loadSprite(path);
+        const colors = loaded.sprite.palette;
+        return {
+          document: documentFromSprite(loaded.sprite),
+          palette: new Palette(colors.length > 0 ? colors : fallbackPalette),
+          warnings: loaded.warnings,
+        };
+      }
+      return {
+        document: Document.fromImage(await platform.loadImage(path)),
+        palette: new Palette(fallbackPalette),
+        warnings: [],
+      };
+    } catch (error) {
+      await platform.showError(t("error.open"), `${path}\n${error}`);
+      return null;
+    }
+  }
+
+  private async reportDroppedFeatures(
+    path: string,
+    warnings: string[],
+  ): Promise<void> {
+    if (warnings.length === 0) return;
+    await platform.showInfo(
+      t("dialog.featuresDroppedTitle"),
+      `${t("dialog.featuresDroppedBody", { name: platform.fileName(path) })}\n\n${warnings.join("\n")}`,
+    );
+  }
+
+  // ---- 프로젝트(폴더) ----
+
+  /** 연 프로젝트. 열지 않았으면 `null`. */
+  project: Project | null = null;
+
+  /** 왼쪽 파일 패널이 보인다. 프로젝트가 있어야 뜬다. */
+  get filePanelVisible(): boolean {
+    return this.project !== null && this.appSettings.filePanel;
+  }
+
+  /** 파일 패널을 켜고 끈다. 프로젝트가 없으면 폴더부터 고르게 한다. */
+  toggleFilePanel(): void {
+    if (!this.project) {
+      void this.openFolder();
+      return;
+    }
+    this.appSettings.filePanel = !this.appSettings.filePanel;
+    this.notify();
+    this.scheduleSettingsSave();
+  }
+
+  openFolder(): Promise<void> {
+    return this.withBusy(async () => {
+      const root = await platform.chooseFolder();
+      if (root) await this.openProject(root);
+    });
+  }
+
+  /** 폴더를 프로젝트로 연다. 다음에 앱을 켤 때 다시 연다. */
+  async openProject(root: string): Promise<boolean> {
+    let listing: platform.FolderListing;
+    try {
+      listing = await platform.listFolder(root);
+      await platform.watchFolder(root);
+    } catch (error) {
+      await platform.showError(t("error.openFolder"), `${root}\n${error}`);
+      return false;
+    }
+    this.project = { root, listing };
+    this.appSettings.project = root;
+    this.appSettings.filePanel = true;
+    this.notify();
+    this.scheduleSettingsSave();
+    return true;
+  }
+
+  /** 파일 패널에서 고른 파일을 연다. */
+  openProjectFile(path: string): Promise<void> {
+    return this.withBusy(() => this.openPath(path));
+  }
+
+  /**
+   * 시작할 때 부른다. 실행 인자로 받은 파일·폴더를 열고, 없으면 지난번 프로젝트를 다시 연다.
+   * 바깥 변경 알림도 여기서 받기 시작한다.
+   */
+  async startProject(open: string | null): Promise<void> {
+    await platform.onFolderChanged((paths) => void this.filesChanged(paths));
+    if (open && platform.isOpenablePath(open)) {
+      await this.withBusy(() => this.openPath(open));
+    } else if (open) {
+      await this.openProject(open);
+    } else if (this.appSettings.project) {
+      const root = this.appSettings.project;
+      // 지난번 폴더가 사라졌으면 조용히 잊는다.
+      try {
+        await platform.listFolder(root);
+      } catch {
+        this.appSettings.project = null;
+        this.scheduleSettingsSave();
+        return;
+      }
+      await this.openProject(root);
+    }
+  }
+
+  /** 프로젝트 안 파일이 바뀌었다. 목록을 새로 읽고, 열린 탭은 바깥 변경이면 다시 읽는다. */
+  private async filesChanged(paths: string[]): Promise<void> {
+    const project = this.project;
+    if (project) {
+      try {
+        project.listing = await platform.listFolder(project.root);
+      } catch {
+        // 폴더가 잠깐 잠겼거나 지워졌다. 이전 목록을 둔다.
+      }
+    }
+    const changed = new Set(paths.map(samePathKey));
+    for (const tab of [...this.tabs]) {
+      if (!tab.path || !this.tabs.includes(tab)) continue;
+      if (paths.length === 0 || changed.has(samePathKey(tab.path))) {
+        await this.checkDisk(tab);
+      }
+    }
+    this.notify();
+  }
+
+  /**
+   * 탭 파일이 바깥(에이전트 CLI 등)에서 바뀌었으면 다시 읽는다.
+   * 앱에서 고친 것이 있으면 먼저 묻고, "내 것 유지"면 같은 변경으로는 다시 묻지 않는다.
+   */
+  private async checkDisk(tab: DocumentTab): Promise<void> {
+    const path = tab.path;
+    if (!path) return;
+    const stamp = await platform.fileStamp(path);
+    if (stamp === null || stamp === tab.diskStamp) return;
+    if (this.tabModified(tab)) {
+      this.selectTab(tab.id);
+      if (!(await platform.askReload(this.tabName(tab)))) {
+        tab.diskStamp = stamp;
+        return;
+      }
+    }
+    // 그 문서에 획을 긋는 중이면 끝날 때까지 기다린다.
+    while (
+      tab === this.tab &&
+      (this.drag !== null || this.document.isEditing())
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, RELOAD_POLL_MS));
+    }
+    const loaded = await this.loadFile(path, tab.palette.colors);
+    if (!loaded || !this.tabs.includes(tab)) return;
+    if (tab === this.tab) {
+      this.stopPlayback();
+      this.floating = null;
+      this.lastPoint = null;
+    }
+    tab.document = loaded.document;
+    tab.palette = loaded.palette;
+    tab.paletteChanged = false;
+    tab.diskStamp = stamp;
+    tab.document.markAllDirty();
+    this.showNotice(t("notice.reloaded", { name: this.tabName(tab) }));
   }
 
   /** 저장한다. 경로가 없거나 `askPath`면 위치를 묻는다. 저장했으면 `true`. */
@@ -2246,12 +2617,19 @@ export class Editor {
     return this.withBusy(() => this.saveNow(askPath));
   }
 
-  /** 창 닫기 요청. 저장하지 않은 변경이 있으면 먼저 묻는다. */
+  /** 창 닫기 요청. 저장하지 않은 탭마다 그 탭을 보여 주며 묻는다. 하나라도 취소하면 닫지 않는다. */
   async shouldClose(): Promise<boolean> {
     if (this.busy) {
       return false;
     }
-    return this.withBusy(() => this.confirmDiscard());
+    return this.withBusy(async () => {
+      for (const tab of [...this.tabs]) {
+        if (!this.tabModified(tab)) continue;
+        this.selectTab(tab.id);
+        if (!(await this.confirmDiscard())) return false;
+      }
+      return true;
+    });
   }
 
   /**
@@ -2291,7 +2669,8 @@ export class Editor {
     }
     document.markSaved();
     this.paletteChanged = false;
-    this.path = path;
+    this.tab.path = path;
+    this.tab.diskStamp = await platform.fileStamp(path);
     this.notify();
     return true;
   }
@@ -2319,7 +2698,7 @@ export class Editor {
   /** 저장하지 않은 변경이 있으면 저장할지 묻는다. 계속해도 되면 `true`. */
   private async confirmDiscard(): Promise<boolean> {
     this.prepareEdit();
-    if (!this.document.isModified()) {
+    if (!this.modified) {
       return true;
     }
     switch (await platform.askSaveChanges(this.displayName)) {
@@ -2339,23 +2718,6 @@ export class Editor {
     } finally {
       this.busy = false;
     }
-  }
-
-  /** 문서를 통째로 바꾼다. 새로 만들기와 열기가 쓴다. */
-  private replaceDocument(document: Document, path: string | null): void {
-    this.stopStress();
-    this.stopPlayback();
-    this.drag = null;
-    this.floating = null;
-    this.lastPoint = null;
-    this.hover = null;
-    this.hoverHandle = null;
-    this.document = document;
-    this.path = path;
-    this.paletteChanged = false;
-    this.stats.reset();
-    this.fitToArea();
-    this.notify();
   }
 
   private updateTitle(): void {

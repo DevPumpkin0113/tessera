@@ -39,6 +39,8 @@ export interface StartupOptions {
   zoom: number | null;
   bench: boolean;
   noise: boolean;
+  /** 시작할 때 열 파일이나 폴더. */
+  open: string | null;
 }
 
 export function startupOptions(): Promise<StartupOptions> {
@@ -57,6 +59,66 @@ export async function chooseOpenPath(): Promise<string | null> {
     filters: openFilters(),
   });
   return typeof path === "string" ? path : null;
+}
+
+/** 프로젝트로 열 폴더를 고른다. 취소하면 `null`. */
+export async function chooseFolder(): Promise<string | null> {
+  const path = await open({ multiple: false, directory: true });
+  return typeof path === "string" ? path : null;
+}
+
+/** 프로젝트 폴더 안의 하위 폴더와 그림 파일(`src-tauri/src/project.rs`). */
+export interface FolderEntry {
+  path: string;
+  /** 폴더 기준 경로. 구분자는 `/`. */
+  relative: string;
+  isDir: boolean;
+}
+
+export interface FolderListing {
+  entries: FolderEntry[];
+  /** 항목이 너무 많아 뒤를 버렸다. */
+  truncated: boolean;
+}
+
+export function listFolder(path: string): Promise<FolderListing> {
+  return invoke<FolderListing>("list_folder", { path });
+}
+
+/** 폴더 감시를 시작한다(전에 보던 폴더는 그만 본다). */
+export function watchFolder(path: string): Promise<void> {
+  return invoke("watch_folder", { path });
+}
+
+/** 바깥에서 바뀐 경로를 받는다. 빈 목록은 놓친 알림이 있어 전부 다시 봐야 한다는 뜻이다. */
+export async function onFolderChanged(
+  handle: (paths: string[]) => void,
+): Promise<void> {
+  await listen<string[]>("folder-changed", ({ payload }) => handle(payload));
+}
+
+/** 파일 수정 시각과 크기를 묶은 표시. 파일이 없으면 `null`. */
+export function fileStamp(path: string): Promise<string | null> {
+  return invoke<string | null>("file_stamp", { path });
+}
+
+/** 열린 파일이 바깥에서 바뀌었는데 앱에도 저장 안 한 변경이 있을 때 다시 읽을지 묻는다. */
+export function askReload(name: string): Promise<boolean> {
+  return ask(t("dialog.reloadBody"), {
+    title: t("dialog.reloadTitle", { name }),
+    kind: "warning",
+    okLabel: t("dialog.reload"),
+    cancelLabel: t("dialog.keepMine"),
+  });
+}
+
+/** tessera가 열 수 있는 그림 파일인지(확장자로 본다). */
+export function isOpenablePath(path: string): boolean {
+  const extension = extensionOf(path);
+  return (
+    SPRITE_EXTENSIONS.includes(extension) ||
+    IMAGE_EXTENSIONS.includes(extension)
+  );
 }
 
 /** .aseprite로 저장할 경로인지. 아니면 PNG로 저장한다. */

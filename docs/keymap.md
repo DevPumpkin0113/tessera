@@ -10,6 +10,7 @@
 - 메뉴, 툴팁, 설정 화면(File → Settings…, Ctrl+K)의 단축키 목록은 키맵에서 키를 읽어 보여 주므로 따로 고칠 곳이 없다. 메뉴에 없는 명령(도구 고르기, 확대 단계, 붓 크기 등)의 키는 설정 화면 목록에서 본다.
 - 붓 크기는 `brush.smaller`·`brush.bigger`(기본 `-`·`=`, 숫자판 `-`·`+`). 지금 도구의 붓을 한 칸씩 바꾸고, 지우개는 자기 붓을 바꾼다. 캔버스 위 Ctrl+휠도 붓 크기다(아래로 굴리면 커짐, Aseprite 기본). 휠 조작은 키맵 파일로 바꿀 수 없다.
 - 선택 영역 변형: `edit.flipHorizontal`·`edit.flipVertical`(기본 `Shift+H`·`Shift+V`), `edit.rotateClockwise`·`edit.rotateCounterclockwise`(기본 `Shift+R`·`Alt+Shift+R`), `edit.rotate180`(키 없음). 화살표 키는 선택한 픽셀을 1픽셀(`edit.nudgeLeft` 등), Shift+화살표는 8픽셀(`edit.nudgeLeftFar` 등) 옮긴다(Aseprite는 칸 격자 한 칸). 이동 도구는 `tool.move`(기본 `V`).
+- 탭과 프로젝트: `file.close`(Ctrl+W), `file.nextTab`·`file.previousTab`(Ctrl+Tab·Ctrl+Shift+Tab, Ctrl+PageDown·Ctrl+PageUp)는 Aseprite 키다. Aseprite에 없는 `file.openFolder`(Ctrl+Shift+O)와 `view.filePanel`(Ctrl+Shift+E)은 Aseprite 기본 키와 겹치지 않는 키로 정했다. 탭은 가운데 버튼으로 눌러도 닫힌다.
 - 키는 물리 키(`KeyboardEvent.code`)로 비교한다. 자판 배치나 Shift로 바뀐 글자와 상관없다.
 
 ## 사용자 설정 파일
@@ -47,7 +48,7 @@
 - Background color: 그 도구로 배경색을 칠한다(이전 동작).
 - Scroll: 오른쪽 드래그로 화면을 옮긴다. 선택 도구에서도 같다.
 - 모드와 상관없이 스포이트와 Alt+우클릭은 배경색 집기, 선택 도구의 우클릭은 아무것도 하지 않는다(Scroll 제외).
-- 고른 값은 `%APPDATA%\com.tessera.editor\settings.json`의 `"rightClick"`(`erase`·`background`·`pan`)에 저장된다. 이 파일은 앱이 쓴다. 단축키 파일과 달리 직접 고치지 않아도 된다. 도구 옵션 줄의 값(`"tools"`)도 같은 파일에 저장된다. 설정 화면에서 고른 화면 언어(`"language"`: `system`·`en`·`ko`)도 여기에 저장된다. 칸 격자 설정(`"grid"`: `mode`는 `rect`·`iso`, `width`·`height`, 시작 위치 `x`·`y`)도 여기에 저장된다. 읽을 수 없는 항목은 기본값으로 두고 시작할 때 오류 창으로 알린다(`src/editor/settings.ts`).
+- 고른 값은 `%APPDATA%\com.tessera.editor\settings.json`의 `"rightClick"`(`erase`·`background`·`pan`)에 저장된다. 이 파일은 앱이 쓴다. 단축키 파일과 달리 직접 고치지 않아도 된다. 도구 옵션 줄의 값(`"tools"`)도 같은 파일에 저장된다. 설정 화면에서 고른 화면 언어(`"language"`: `system`·`en`·`ko`)도 여기에 저장된다. 칸 격자 설정(`"grid"`: `mode`는 `rect`·`iso`, `width`·`height`, 시작 위치 `x`·`y`)도 여기에 저장된다. 마지막 프로젝트 폴더(`"project"`), 파일 패널 보이기(`"filePanel"`), 도구 막대 펼침(`"toolsExpanded"`)도 여기에 저장된다. 읽을 수 없는 항목은 기본값으로 두고 시작할 때 오류 창으로 알린다(`src/editor/settings.ts`).
 
 ## 우클릭 패널
 

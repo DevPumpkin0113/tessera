@@ -32,6 +32,16 @@ export const TOOL_GROUPS: readonly (readonly ToolId[])[] = [
   ["hand"],
 ];
 
+/** 도구 막대를 접었을 때도 보이는 도구. 지금 고른 도구는 여기 없어도 함께 보인다. */
+export const PRIMARY_TOOLS: readonly ToolId[] = [
+  "move",
+  "select",
+  "pencil",
+  "eraser",
+  "fill",
+  "eyedropper",
+];
+
 export type SelectionToolId = "select" | "lasso" | "magicWand";
 export type ShapeToolId = "line" | "rectangle" | "ellipse";
 

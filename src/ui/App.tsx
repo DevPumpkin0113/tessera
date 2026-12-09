@@ -3,12 +3,14 @@ import { type Editor } from "../editor/editor";
 import { onCloseRequested } from "../editor/platform";
 import { CanvasView } from "./CanvasView";
 import { ContextMenuHost } from "./ContextMenu";
+import { FilePanel } from "./FilePanel";
 import { FrameStrip } from "./FrameStrip";
 import { NewSpriteDialog } from "./NewSpriteDialog";
 import { GridSettingsDialog } from "./GridSettingsDialog";
 import { SettingsDialog } from "./SettingsDialog";
 import { SidePanel } from "./SidePanel";
 import { StatusBar } from "./StatusBar";
+import { TabBar } from "./TabBar";
 import { TitleBar } from "./TitleBar";
 import { ToolOptions } from "./ToolOptions";
 import { ToolStrip } from "./ToolStrip";
@@ -33,8 +35,14 @@ function EditorShell() {
       <TitleBar />
       <ToolOptions />
       <div className="workspace">
-        <ToolStrip />
-        <CanvasView />
+        {editor.filePanelVisible && <FilePanel />}
+        <div className="canvas-column">
+          <TabBar />
+          <div className="canvas-area">
+            <CanvasView />
+            <ToolStrip />
+          </div>
+        </div>
         <SidePanel />
       </div>
       <FrameStrip />

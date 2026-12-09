@@ -35,9 +35,13 @@ type Bindings = Partial<Record<CommandId, readonly Chord[]>>;
 export const DEFAULT_BINDINGS: Bindings = {
   "file.new": ["Ctrl+KeyN"],
   "file.open": ["Ctrl+KeyO"],
+  "file.openFolder": ["Ctrl+Shift+KeyO"],
   "file.save": ["Ctrl+KeyS"],
   "file.saveAs": ["Ctrl+Shift+KeyS"],
   "file.exportPng": ["Ctrl+Alt+Shift+KeyS"],
+  "file.close": ["Ctrl+KeyW"],
+  "file.nextTab": ["Ctrl+Tab", "Ctrl+PageDown"],
+  "file.previousTab": ["Ctrl+Shift+Tab", "Ctrl+PageUp"],
   "file.settings": ["Ctrl+KeyK"],
   "file.exit": ["Ctrl+KeyQ"],
 
@@ -79,6 +83,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   "view.grid": ["Ctrl+Shift+Quote"],
   "view.tileGrid": ["Ctrl+Quote"],
   "view.onionSkin": ["F3"],
+  "view.filePanel": ["Ctrl+Shift+KeyE"],
   // 숫자판 키는 Aseprite 목록에 없지만 겹치는 키가 없어 함께 둔다.
   "view.zoomIn": ["Ctrl+Equal", "Ctrl+Shift+Equal", "Ctrl+NumpadAdd"],
   "view.zoomOut": ["Ctrl+Minus", "Ctrl+NumpadSubtract"],

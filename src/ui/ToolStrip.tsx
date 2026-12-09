@@ -1,6 +1,8 @@
 import { Fragment, type ComponentType } from "react";
 import {
   IconBucketDroplet,
+  IconChevronLeft,
+  IconChevronRight,
   IconCircle,
   IconColorPicker,
   IconEraser,
@@ -15,7 +17,12 @@ import {
   IconWand,
   type IconProps,
 } from "@tabler/icons-react";
-import { TOOL_GROUPS, toolLabel, type ToolId } from "../editor/tools";
+import {
+  PRIMARY_TOOLS,
+  TOOL_GROUPS,
+  toolLabel,
+  type ToolId,
+} from "../editor/tools";
 import { commandTitle } from "./menus";
 import { t } from "../i18n";
 import { useEditor } from "./useEditor";
@@ -36,12 +43,28 @@ const TOOL_ICONS: Record<ToolId, ComponentType<IconProps>> = {
   hand: IconHandStop,
 };
 
-/** 왼쪽 도구 아이콘 줄. */
+/**
+ * 캔버스 아래쪽 가운데에 떠 있는 도구 막대. 접으면 주요 도구(`PRIMARY_TOOLS`)와 지금 도구만,
+ * 펼치면 모든 도구를 묶음별로 보인다. 그리는 동안은 흐려져 아래 그림이 보인다.
+ */
 export function ToolStrip() {
   const editor = useEditor();
+  const expanded = editor.toolsExpanded;
+  const groups = expanded
+    ? TOOL_GROUPS
+    : [
+        TOOL_GROUPS.flat().filter(
+          (tool) => PRIMARY_TOOLS.includes(tool) || tool === editor.tool,
+        ),
+      ];
+  const ToggleIcon = expanded ? IconChevronLeft : IconChevronRight;
+  const toggleLabel = t(expanded ? "tools.collapse" : "tools.expand");
   return (
-    <nav className="tool-strip" aria-label={t("menu.tools")}>
-      {TOOL_GROUPS.map((group, i) => (
+    <nav
+      className={`tool-strip ${editor.dragging ? "dimmed" : ""}`}
+      aria-label={t("menu.tools")}
+    >
+      {groups.map((group, i) => (
         <Fragment key={group[0]}>
           {i > 0 && <div className="tool-separator" />}
           {group.map((tool) => {
@@ -63,6 +86,18 @@ export function ToolStrip() {
           })}
         </Fragment>
       ))}
+      <div className="tool-separator" />
+      <button
+        type="button"
+        className="tool-button"
+        title={toggleLabel}
+        aria-label={toggleLabel}
+        aria-expanded={expanded}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => editor.toggleToolsExpanded()}
+      >
+        <ToggleIcon size={16} stroke={1.75} />
+      </button>
     </nav>
   );
 }

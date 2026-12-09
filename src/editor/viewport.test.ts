@@ -56,4 +56,13 @@ describe("Viewport", () => {
     const fitted = viewport.layout(area(), 32, 32);
     expect([fitted.originX, fitted.originY]).toEqual([200 - 128, 150 - 128]);
   });
+
+  it("leaves room for a bar at the bottom when fitting", () => {
+    const viewport = new Viewport(64);
+    viewport.fit(area(), 32, 32, 60);
+    // 남는 높이 240 / 32 = 7.5 이므로 6으로 내려가고, 남은 영역(0~240) 가운데에 놓인다.
+    expect(viewport.zoom).toBe(6);
+    const fitted = viewport.layout(area(), 32, 32);
+    expect(fitted.originY).toBe(120 - 96);
+  });
 });

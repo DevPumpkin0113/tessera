@@ -4,6 +4,7 @@ mod file;
 pub mod io_tool;
 mod live;
 mod options;
+mod project;
 mod sprite;
 mod update;
 
@@ -145,6 +146,21 @@ fn install_update() -> Result<(), String> {
 }
 
 #[tauri::command]
+fn list_folder(path: PathBuf) -> Result<project::Listing, String> {
+    project::list(&path)
+}
+
+#[tauri::command]
+fn watch_folder(app: tauri::AppHandle, path: PathBuf) -> Result<(), String> {
+    project::watch(&app, &path)
+}
+
+#[tauri::command]
+fn file_stamp(path: PathBuf) -> Option<String> {
+    project::stamp(&path)
+}
+
+#[tauri::command]
 fn finish_bench(app: tauri::AppHandle, report: String) {
     println!("{report}");
     app.exit(0);
@@ -154,6 +170,7 @@ fn finish_bench(app: tauri::AppHandle, report: String) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .manage(project::WatchState::default())
         .setup(|app| {
             if cfg!(debug_assertions) {
                 dev_build::mark_window(app);
@@ -175,7 +192,10 @@ pub fn run() {
             finish_bench,
             update_status,
             install_update,
-            live::live_reply
+            live::live_reply,
+            list_folder,
+            watch_folder,
+            file_stamp
         ])
         .build(tauri::generate_context!())
         .expect("error while building tessera")
