@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { BLACK, TRANSPARENT } from "./color";
+import { BLACK, rgba, TRANSPARENT } from "./color";
+
+const RED = rgba(255, 0, 0);
 import { Document } from "./document";
 import { line } from "./geometry";
 import { Stroke } from "./stroke";
@@ -54,6 +56,58 @@ describe("Stroke", () => {
     }
     expect(row(document, 0, 0, 7).every((c) => c?.a === 0)).toBe(true);
     expect(row(document, 4, 0, 7).every((c) => c?.a === 0)).toBe(true);
+  });
+
+  it("removes L-shaped corners with pixel-perfect", () => {
+    const draw = (pixelPerfect: boolean) => {
+      const document = Document.blank(6, 6);
+      const stroke = Stroke.begin(
+        document,
+        "pencil",
+        BLACK,
+        { x: 0, y: 0 },
+        undefined,
+        pixelPerfect,
+      );
+      // 계단: 오른쪽, 아래, 오른쪽, 아래 — 마우스 이벤트가 칸마다 온 경우.
+      for (const pos of [
+        { x: 1, y: 0 },
+        { x: 1, y: 1 },
+        { x: 2, y: 1 },
+        { x: 2, y: 2 },
+      ]) {
+        stroke.moveTo(pos);
+      }
+      stroke.finish();
+      return document;
+    };
+    const painted = (document: Document) =>
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [2, 1],
+        [2, 2],
+      ].map(([x, y]) => document.activeCel()!.get({ x, y })!.a > 0);
+    expect(painted(draw(false))).toEqual([true, true, true, true, true]);
+    expect(painted(draw(true))).toEqual([true, false, true, false, true]);
+  });
+
+  it("keeps pre-existing pixels when pixel-perfect removes a corner", () => {
+    const document = Document.blank(4, 4);
+    Stroke.begin(document, "pencil", RED, { x: 1, y: 0 }).finish();
+    const stroke = Stroke.begin(
+      document,
+      "pencil",
+      BLACK,
+      { x: 0, y: 0 },
+      undefined,
+      true,
+    );
+    stroke.moveTo({ x: 1, y: 0 });
+    stroke.moveTo({ x: 1, y: 1 });
+    stroke.finish();
+    expect(document.activeCel()!.get({ x: 1, y: 0 })).toEqual(RED);
   });
 
   it("clears pixels with the eraser", () => {

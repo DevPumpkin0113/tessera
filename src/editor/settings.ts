@@ -25,6 +25,8 @@ export interface ToolSettings {
   brush: Brush;
   /** 지우개의 붓. 오른쪽 버튼으로 지울 때도 쓴다. */
   eraserBrush: Brush;
+  /** 연필·지우개 자유 획의 ㄴ자 모서리를 빼서 1픽셀 선을 깔끔하게. 1픽셀 붓에서만 쓰인다. */
+  pixelPerfect: boolean;
   /** 사각형·타원을 채워서 그린다. */
   shapeFilled: boolean;
   /** 채우기: 이어진 같은 색만(아니면 캔버스 전체의 같은 색). */
@@ -38,6 +40,7 @@ export interface ToolSettings {
 export const DEFAULT_TOOL_SETTINGS: ToolSettings = {
   brush: { size: 1, shape: "circle" },
   eraserBrush: { size: 1, shape: "circle" },
+  pixelPerfect: false,
   shapeFilled: false,
   fillContiguous: true,
   wandContiguous: true,
@@ -105,6 +108,7 @@ const brush: Reader<Brush> = (value) => {
 const TOOL_READERS: { [K in keyof ToolSettings]: Reader<ToolSettings[K]> } = {
   brush,
   eraserBrush: brush,
+  pixelPerfect: bool,
   shapeFilled: bool,
   fillContiguous: bool,
   wandContiguous: bool,

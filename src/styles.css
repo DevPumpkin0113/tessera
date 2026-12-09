@@ -635,6 +635,10 @@ input {
   white-space: nowrap;
 }
 
+.option-field.disabled {
+  color: var(--text-disabled);
+}
+
 .option-input {
   height: 24px;
   padding: 0 6px;

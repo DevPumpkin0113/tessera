@@ -196,6 +196,22 @@ export class Document {
     return true;
   }
 
+  /** 진행 중인 편집에서 바꾼 픽셀 하나를 편집 전 값으로 되돌린다. Pixel-perfect가 모서리를 지울 때 쓴다. */
+  revertPixel(pos: PixelPos): void {
+    const pending = this.pending;
+    if (!pending?.image || !this.contains(pos)) {
+      return;
+    }
+    const index = pos.y * this.width + pos.x;
+    const change = pending.changes.get(index);
+    if (!change) {
+      return;
+    }
+    pending.image.setAt(index, unpackColor(change.before));
+    pending.changes.delete(index);
+    this.markDirty({ x: pos.x, y: pos.y, width: 1, height: 1 });
+  }
+
   /** 진행 중인 편집에서 바꾼 픽셀을 처음 값으로 되돌린다. 묶음은 열어 둔다. 도형 미리보기가 쓴다. */
   revertPending(): void {
     const pending = this.pending;

@@ -1039,9 +1039,10 @@ export class Editor {
   ): Drag {
     const brush = this.brushFor(tool);
     const from = input.shift ? this.lastPoint : null;
+    const { pixelPerfect } = this.settings;
     const stroke = from
       ? Stroke.beginLine(this.document, tool, color, from, pos, brush)
-      : Stroke.begin(this.document, tool, color, pos, brush);
+      : Stroke.begin(this.document, tool, color, pos, brush, pixelPerfect);
     return { kind: "paint", stroke, button: input.button };
   }
 

@@ -158,6 +158,13 @@ function CurrentToolOptions() {
       return (
         <>
           <BrushOptions />
+          <Check
+            label="Pixel-perfect"
+            title="Removes L-shaped corners from freehand lines (1px brush only)"
+            checked={settings.pixelPerfect}
+            disabled={editor.brushFor(tool).size > 1}
+            onChange={(pixelPerfect) => editor.updateSettings({ pixelPerfect })}
+          />
           <span className="hint">
             Shift+click draws a line from the last point. Alt picks a color.
           </span>
@@ -270,22 +277,28 @@ function TextOptions() {
 
 function Check({
   label,
+  title,
   checked,
+  disabled = false,
   onChange,
 }: {
   label: string;
+  title?: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
     // 체크박스가 초점을 가져가면 Space가 체크박스를 누르게 되므로 초점을 주지 않는다.
     <label
-      className="option-field"
+      className={`option-field ${disabled ? "disabled" : ""}`}
+      title={title}
       onMouseDown={(event) => event.preventDefault()}
     >
       <input
         type="checkbox"
         checked={checked}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
       />
       {label}
