@@ -2,7 +2,7 @@
  * 단축키 표. 명령(`commands.ts`)마다 키 조합을 붙인다.
  *
  * - 키는 `KeyboardEvent.code`(물리 키)로 적는다. 자판 배치나 Shift로 바뀐 글자와 상관없게.
- * - 기본값은 임시다. 사용자 설정 파일(`keymap.json`)이 명령별로 덮어쓴다.
+ * - 기본값은 Aseprite 기본 키를 따른다. 사용자 설정 파일(`keymap.json`)이 명령별로 덮어쓴다.
  * - 조합은 `Ctrl+Alt+Shift+코드` 순서로 정규화해 비교한다.
  */
 
@@ -23,19 +23,29 @@ export type Chord = string;
 
 type Bindings = Partial<Record<CommandId, readonly Chord[]>>;
 
-/** 임시 기본 키. 비어 있는 명령은 메뉴·버튼으로만 쓴다. */
+/**
+ * 기본 키. Aseprite 기본 키(`data/gui.xml`)를 따른다(2026-12-09 사용자 결정). tessera에만 있는 명령
+ * (칸 격자 설정, 회전, 레이어 순서 등)은 Aseprite에 비슷한 키가 없으면 따로 정하거나 비워 둔다.
+ * 비어 있는 명령은 메뉴·버튼으로만 쓴다.
+ *
+ * 한 키를 여러 명령에 붙일 수 있다. 적은 순서대로 후보가 되고 지금 실행할 수 있는 첫 명령이 실행된다.
+ * Aseprite처럼 화살표는 선택이 있으면 선택 이동, 없으면 프레임·레이어 이동이고, Enter는 변형 중이면
+ * 적용, 아니면 재생이다. 그래서 선택·변형 명령을 일반 명령보다 먼저 적는다.
+ */
 export const DEFAULT_BINDINGS: Bindings = {
   "file.new": ["Ctrl+KeyN"],
   "file.open": ["Ctrl+KeyO"],
   "file.save": ["Ctrl+KeyS"],
   "file.saveAs": ["Ctrl+Shift+KeyS"],
-  "file.settings": ["Ctrl+Comma"],
+  "file.exportPng": ["Ctrl+Alt+Shift+KeyS"],
+  "file.settings": ["Ctrl+KeyK"],
+  "file.exit": ["Ctrl+KeyQ"],
 
   "edit.undo": ["Ctrl+KeyZ"],
-  "edit.redo": ["Ctrl+KeyY", "Ctrl+Shift+KeyZ"],
-  "edit.cut": ["Ctrl+KeyX"],
-  "edit.copy": ["Ctrl+KeyC"],
-  "edit.paste": ["Ctrl+KeyV"],
+  "edit.redo": ["Ctrl+KeyY", "Ctrl+KeyR", "Ctrl+Shift+KeyZ"],
+  "edit.cut": ["Ctrl+KeyX", "Shift+Delete"],
+  "edit.copy": ["Ctrl+KeyC", "Ctrl+Insert"],
+  "edit.paste": ["Ctrl+KeyV", "Shift+Insert"],
   "edit.delete": ["Delete", "Backspace"],
   "edit.selectAll": ["Ctrl+KeyA"],
   "edit.deselect": ["Ctrl+KeyD"],
@@ -43,6 +53,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   "edit.cancel": ["Escape"],
   "edit.flipHorizontal": ["Shift+KeyH"],
   "edit.flipVertical": ["Shift+KeyV"],
+  // Aseprite에는 회전 기본 키가 없다. 겹치는 키가 없어 tessera 키를 둔다.
   "edit.rotateClockwise": ["Shift+KeyR"],
   "edit.rotateCounterclockwise": ["Alt+Shift+KeyR"],
   "edit.nudgeLeft": ["ArrowLeft"],
@@ -54,9 +65,22 @@ export const DEFAULT_BINDINGS: Bindings = {
   "edit.nudgeUpFar": ["Shift+ArrowUp"],
   "edit.nudgeDownFar": ["Shift+ArrowDown"],
 
+  "frame.play": ["Enter", "NumpadEnter"],
+  "frame.previous": ["ArrowLeft"],
+  "frame.next": ["ArrowRight"],
+  "frame.new": ["Alt+KeyB"],
+  "frame.duplicate": ["Alt+KeyN", "Alt+KeyD"],
+  "frame.delete": ["Alt+KeyC"],
+  "layer.next": ["ArrowUp"],
+  "layer.previous": ["ArrowDown"],
+  "layer.new": ["Shift+KeyN"],
+  "layer.toggleVisible": ["Shift+KeyX"],
+
   "view.grid": ["Ctrl+Shift+Quote"],
   "view.tileGrid": ["Ctrl+Quote"],
-  "view.zoomIn": ["Ctrl+Equal", "Ctrl+NumpadAdd"],
+  "view.onionSkin": ["F3"],
+  // 숫자판 키는 Aseprite 목록에 없지만 겹치는 키가 없어 함께 둔다.
+  "view.zoomIn": ["Ctrl+Equal", "Ctrl+Shift+Equal", "Ctrl+NumpadAdd"],
   "view.zoomOut": ["Ctrl+Minus", "Ctrl+NumpadSubtract"],
   "view.fit": ["Ctrl+Digit0", "Ctrl+Numpad0"],
   "view.zoom1": ["Digit1", "Numpad1"],
@@ -67,12 +91,22 @@ export const DEFAULT_BINDINGS: Bindings = {
   "view.zoom32": ["Digit6", "Numpad6"],
 
   "color.swap": ["KeyX"],
-  "brush.bigger": ["BracketRight"],
-  "brush.smaller": ["BracketLeft"],
-  "tool.move": ["KeyV"],
+  "brush.bigger": ["Equal", "Shift+Equal", "NumpadAdd"],
+  "brush.smaller": ["Minus", "NumpadSubtract"],
+
+  "tool.select": ["KeyM"],
+  "tool.lasso": ["KeyQ"],
+  "tool.magicWand": ["KeyW"],
   "tool.pencil": ["KeyB"],
   "tool.eraser": ["KeyE"],
   "tool.eyedropper": ["KeyI"],
+  "tool.hand": ["KeyH"],
+  "tool.move": ["KeyV"],
+  "tool.fill": ["KeyG"],
+  "tool.line": ["KeyL"],
+  "tool.rectangle": ["KeyU"],
+  "tool.ellipse": ["Shift+KeyU"],
+  "tool.text": ["KeyT"],
 };
 
 const MODIFIERS = ["Ctrl", "Alt", "Shift"] as const;
@@ -175,7 +209,8 @@ export function formatChord(chord: Chord): string {
 }
 
 export class Keymap {
-  private readonly byChord = new Map<Chord, CommandId>();
+  /** 키마다 후보 명령(적은 순서). */
+  private readonly byChord = new Map<Chord, CommandId[]>();
   private readonly byCommand = new Map<CommandId, Chord[]>();
 
   constructor(bindings: Bindings) {
@@ -247,12 +282,18 @@ export class Keymap {
     return { keymap: new Keymap(merged), problems };
   }
 
-  commandFor(key: KeyInput): CommandId | null {
-    const id = this.byChord.get(chordOf(key));
-    if (!id || (key.repeat && !COMMANDS[id].repeat)) {
-      return null;
-    }
-    return id;
+  /**
+   * 키에 붙은 명령. 후보가 여럿이면 `canRun`을 통과하는 첫 명령, 하나도 없으면 첫 후보를 돌려준다
+   * (실행할 수 없는 명령이어도 키를 받아 두어 브라우저 기본 동작이 일어나지 않게).
+   */
+  commandFor(
+    key: KeyInput,
+    canRun: (id: CommandId) => boolean = () => true,
+  ): CommandId | null {
+    const candidates = (this.byChord.get(chordOf(key)) ?? []).filter(
+      (id) => !key.repeat || COMMANDS[id].repeat,
+    );
+    return candidates.find(canRun) ?? candidates[0] ?? null;
   }
 
   chordsFor(id: CommandId): readonly Chord[] {
@@ -271,15 +312,8 @@ export class Keymap {
   }
 
   private bind(id: CommandId, chord: Chord): void {
-    // 같은 키가 두 번 나오면 나중 것이 이긴다.
-    const previous = this.byChord.get(chord);
-    if (previous) {
-      this.byCommand.set(
-        previous,
-        this.chordsFor(previous).filter((c) => c !== chord),
-      );
-    }
-    this.byChord.set(chord, id);
+    const candidates = this.byChord.get(chord) ?? [];
+    if (!candidates.includes(id)) this.byChord.set(chord, [...candidates, id]);
     this.byCommand.set(id, [...this.chordsFor(id), chord]);
   }
 }

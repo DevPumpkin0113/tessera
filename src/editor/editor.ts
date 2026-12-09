@@ -1847,7 +1847,10 @@ export class Editor {
       this.setModifierHeld("shiftHeld", true);
       return false;
     }
-    const command = this.keymap.commandFor(key);
+    const command = this.keymap.commandFor(
+      key,
+      (id) => this.commandState(id).enabled,
+    );
     if (!command) {
       return false;
     }

@@ -1,14 +1,15 @@
 # 단축키 설정
 
-tessera 단축키는 Aseprite에 맞추지 않고 사용자가 정한다. 코드에는 임시 기본값만 둔다.
+기본 키는 Aseprite 기본 키(`data/gui.xml`)를 따른다. tessera에 있는 명령만 맞추고, 다르게 쓰고 싶은 키는 아래 사용자 설정 파일로 덮는다.
 
 ## 구조
 
 - 명령 목록: `src/editor/commands.ts`의 `COMMANDS`. 메뉴, 버튼, 단축키가 모두 같은 명령 ID(`edit.undo`, `tool.pencil` 등)를 부른다. 도구는 `tool.<도구 ID>`(`src/editor/tools.ts`), 확대 단계는 `view.zoom1`~`view.zoom32`.
 - 기본 키: `src/editor/keymap.ts`의 `DEFAULT_BINDINGS`. 비어 있는 명령은 메뉴·버튼으로만 쓴다.
-- 메뉴, 툴팁, 설정 화면(File → Settings…, Ctrl+,)의 단축키 목록은 키맵에서 키를 읽어 보여 주므로 따로 고칠 곳이 없다. 메뉴에 없는 명령(도구 고르기, 확대 단계, 붓 크기 등)의 키는 설정 화면 목록에서 본다.
-- 붓 크기는 `brush.smaller`·`brush.bigger`(기본 `[`·`]`). 지금 도구의 붓을 한 칸씩 바꾸고, 지우개는 자기 붓을 바꾼다.
-- 선택 영역 변형: `edit.flipHorizontal`·`edit.flipVertical`(기본 `Shift+H`·`Shift+V`), `edit.rotateClockwise`·`edit.rotateCounterclockwise`(기본 `Shift+R`·`Alt+Shift+R`), `edit.rotate180`(키 없음). 화살표 키는 선택한 픽셀을 1픽셀(`edit.nudgeLeft` 등), Shift+화살표는 8픽셀(`edit.nudgeLeftFar` 등) 옮긴다. 이동 도구는 `tool.move`(기본 `V`).
+- 한 키를 여러 명령에 붙일 수 있다. 적은 순서대로 후보가 되고, 지금 실행할 수 있는 첫 명령이 실행된다(Aseprite의 상황별 키). 화살표는 선택이 있으면 선택 이동, 없으면 ←→ 프레임·↑↓ 레이어 이동이고, Enter는 변형 중이면 적용, 아니면 재생이다.
+- 메뉴, 툴팁, 설정 화면(File → Settings…, Ctrl+K)의 단축키 목록은 키맵에서 키를 읽어 보여 주므로 따로 고칠 곳이 없다. 메뉴에 없는 명령(도구 고르기, 확대 단계, 붓 크기 등)의 키는 설정 화면 목록에서 본다.
+- 붓 크기는 `brush.smaller`·`brush.bigger`(기본 `-`·`=`, 숫자판 `-`·`+`). 지금 도구의 붓을 한 칸씩 바꾸고, 지우개는 자기 붓을 바꾼다.
+- 선택 영역 변형: `edit.flipHorizontal`·`edit.flipVertical`(기본 `Shift+H`·`Shift+V`), `edit.rotateClockwise`·`edit.rotateCounterclockwise`(기본 `Shift+R`·`Alt+Shift+R`), `edit.rotate180`(키 없음). 화살표 키는 선택한 픽셀을 1픽셀(`edit.nudgeLeft` 등), Shift+화살표는 8픽셀(`edit.nudgeLeftFar` 등) 옮긴다(Aseprite는 칸 격자 한 칸). 이동 도구는 `tool.move`(기본 `V`).
 - 키는 물리 키(`KeyboardEvent.code`)로 비교한다. 자판 배치나 Shift로 바뀐 글자와 상관없다.
 
 ## 사용자 설정 파일

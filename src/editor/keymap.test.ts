@@ -27,7 +27,33 @@ describe("Keymap", () => {
     expect(defaults.commandFor(key("Quote", { ctrl: true, shift: true }))).toBe(
       "view.grid",
     );
-    expect(defaults.commandFor(key("KeyB", { alt: true }))).toBeNull();
+    expect(defaults.commandFor(key("KeyK", { alt: true }))).toBeNull();
+  });
+
+  it("follows Aseprite defaults", () => {
+    expect(defaults.commandFor(key("KeyG"))).toBe("tool.fill");
+    expect(defaults.commandFor(key("KeyU", { shift: true }))).toBe(
+      "tool.ellipse",
+    );
+    expect(defaults.commandFor(key("KeyN", { alt: true }))).toBe(
+      "frame.duplicate",
+    );
+    expect(defaults.commandFor(key("KeyK", { ctrl: true }))).toBe(
+      "file.settings",
+    );
+  });
+
+  it("runs the first command that can run when a key has several", () => {
+    const left = key("ArrowLeft");
+    expect(defaults.commandFor(left, (id) => id !== "edit.nudgeLeft")).toBe(
+      "frame.previous",
+    );
+    expect(defaults.commandFor(left)).toBe("edit.nudgeLeft");
+    expect(defaults.commandFor(key("Enter"), (id) => id === "frame.play")).toBe(
+      "frame.play",
+    );
+    // 아무것도 실행할 수 없으면 첫 후보로 키를 받아 둔다.
+    expect(defaults.commandFor(key("Enter"), () => false)).toBe("edit.apply");
   });
 
   it("does not repeat one-shot commands while a key is held", () => {
