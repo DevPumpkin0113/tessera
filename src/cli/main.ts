@@ -5,12 +5,14 @@
  * 결과는 표준 출력에 JSON(또는 덤프 글자), 실패는 표준 오류에 한 줄로 쓰고 종료 코드 1을 돌려준다.
  */
 
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { basename, extname } from "node:path";
 import { parseArgs } from "node:util";
 import { applyOps, compositeFrame, Document, PixelImage, toHex } from "../core";
 import { DEFAULT_PALETTE } from "../editor/palette";
 import { isSpritePath, loadFile, saveFile, writePng } from "./io";
 import { dumpImage, renderSheet } from "./preview";
+import { buildSheet } from "./sheet";
 
 const DEFAULT_SIZE = 32;
 const MAX_SIDE = 4096;
@@ -37,6 +39,11 @@ Commands:
       left to right, wrapping every C frames (default 8).
   export <file> -o PNG [--frame N]
       Write one frame at 1x with visible layers merged.
+  export <file> -o PNG --sheet [--columns C]
+      Write all frames at 1x into one sprite sheet with no gaps (one row
+      unless --columns), plus PNG-name.json in Aseprite's JSON array format
+      (frames with x/y/w/h and duration in ms, meta.frameTags). Use this for
+      game engines; \`render\` sheets have gaps and a checker.
   ops
       Describe the edit ops.
 
@@ -300,11 +307,43 @@ function commandExport(args: string[]): void {
     options: {
       output: { type: "string", short: "o" },
       frame: { type: "string" },
+      sheet: { type: "boolean" },
+      columns: { type: "string" },
     },
   });
   const file = onePath(positionals);
   if (!values.output) throw new UsageError("export needs -o <png>");
   const { document } = loadFile(file);
+  if (values.sheet) {
+    if (values.frame !== undefined) {
+      throw new UsageError("--sheet writes every frame; drop --frame");
+    }
+    const output = values.output;
+    // 받은 경로 모양(구분자)을 그대로 두고 확장자만 바꾼다.
+    const dataPath = `${output.slice(0, output.length - extname(output).length)}.json`;
+    const { image, data } = buildSheet(
+      document,
+      basename(file, extname(file)),
+      basename(output),
+      values.columns === undefined
+        ? undefined
+        : positiveInt(values.columns, "--columns"),
+    );
+    writePng(output, image);
+    writeFileSync(dataPath, `${JSON.stringify(data, null, 1)}\n`);
+    return printJson({
+      ok: true,
+      file: output,
+      data: dataPath,
+      frames: data.frames.length,
+      columns: data.meta.columns,
+      width: image.width,
+      height: image.height,
+    });
+  }
+  if (values.columns !== undefined) {
+    throw new UsageError("--columns needs --sheet");
+  }
   const frame = frameArg(document, values.frame);
   writePng(values.output, compositeFrame(document, frame));
   printJson({ ok: true, file: values.output, frame });
