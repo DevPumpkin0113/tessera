@@ -16,6 +16,7 @@ import {
   MIN_FRAME_DURATION,
 } from "../core";
 import { BarButton } from "./BarButton";
+import { NumberField } from "./controls/NumberField";
 import { useContextMenu } from "./useContextMenu";
 import { commandTitle, frameContextMenu } from "./menus";
 import { useEditor } from "./useEditor";
@@ -94,22 +95,14 @@ export function FrameStrip() {
           <IconTrash size={14} />
         </BarButton>
         <label className="option-field" title={t("frame.duration")}>
-          <input
-            key={`${document.activeFrame}:${active.duration}`}
-            className="option-input number"
-            type="number"
+          <NumberField
+            label={t("frame.duration")}
+            value={active.duration}
             min={MIN_FRAME_DURATION}
             max={MAX_FRAME_DURATION}
-            defaultValue={active.duration}
-            onBlur={(event) =>
-              editor.setFrameDuration(
-                document.activeFrame,
-                Number(event.target.value),
-              )
+            onCommit={(duration) =>
+              editor.setFrameDuration(document.activeFrame, duration)
             }
-            onKeyDown={(event) => {
-              if (event.key === "Enter") event.currentTarget.blur();
-            }}
           />
           ms
         </label>

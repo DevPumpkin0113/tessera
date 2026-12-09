@@ -27,6 +27,9 @@ import { MAX_TEXT_SIZE, MIN_TEXT_SIZE } from "../editor/text";
 import { isSelectionTool, toolLabel } from "../editor/tools";
 import { t } from "../i18n";
 import { BarButton } from "./BarButton";
+import { Checkbox } from "./controls/Checkbox";
+import { Dropdown } from "./controls/Dropdown";
+import { NumberField } from "./controls/NumberField";
 import { commandTitle } from "./menus";
 import { useEditor } from "./useEditor";
 
@@ -149,7 +152,7 @@ function CurrentToolOptions() {
         <>
           <BrushOptions />
           <InkOptions />
-          <Check
+          <Checkbox
             label={t("option.filled")}
             checked={settings.shapeFilled}
             onChange={(shapeFilled) => editor.updateSettings({ shapeFilled })}
@@ -164,7 +167,7 @@ function CurrentToolOptions() {
         <>
           <BrushOptions />
           {tool === "pencil" && <InkOptions />}
-          <Check
+          <Checkbox
             label={t("option.pixelPerfect")}
             title={t("option.pixelPerfectNote")}
             checked={settings.pixelPerfect}
@@ -181,50 +184,28 @@ function CurrentToolOptions() {
 /** 선택한 픽셀의 회전 각도. 바꾸면 선택을 떼어 내 돌린다. */
 function AngleOption() {
   const editor = useEditor();
-  const angle = editor.floatingAngle;
-  const commit = (input: HTMLInputElement) => {
-    const value = Number(input.value);
-    if (input.value.trim() !== "" && value !== angle) editor.setAngle(value);
-    input.value = String(editor.floatingAngle);
-  };
   return (
     <>
       <label className="option-field">
         {t("option.angle")}
-        <input
-          // 핸들로 돌리면 입력란도 새 값으로 다시 그린다.
-          key={angle}
-          className="option-input number"
-          type="number"
-          min={-180}
-          max={180}
-          defaultValue={angle}
-          onBlur={(event) => commit(event.currentTarget)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.currentTarget.blur();
-          }}
+        {/* 범위는 편집기가 -180~180으로 맞춘다. */}
+        <NumberField
+          value={editor.floatingAngle}
+          onCommit={(angle) => editor.setAngle(angle)}
         />
       </label>
-      <label className="option-field">
+      <div className="option-field">
         {t("option.rotation")}
-        <select
-          className="option-input"
+        <Dropdown<RotationAlgorithm>
+          label={t("option.rotation")}
           value={editor.settings.rotation}
-          onChange={(event) => {
-            editor.updateSettings({
-              rotation: event.target.value as RotationAlgorithm,
-            });
-            // 선택 상자가 초점을 갖고 있으면 단축키가 먹지 않는다.
-            event.target.blur();
-          }}
-        >
-          {ROTATION_ALGORITHMS.map((algorithm) => (
-            <option key={algorithm} value={algorithm}>
-              {t(`rotation.${algorithm}`)}
-            </option>
-          ))}
-        </select>
-      </label>
+          options={ROTATION_ALGORITHMS.map((algorithm) => ({
+            value: algorithm,
+            label: t(`rotation.${algorithm}`),
+          }))}
+          onChange={(rotation) => editor.updateSettings({ rotation })}
+        />
+      </div>
       <div className="separator" />
     </>
   );
@@ -235,27 +216,15 @@ function BrushOptions() {
   const editor = useEditor();
   const tool = editor.tool;
   const brush = editor.brushFor(tool);
-  const commit = (input: HTMLInputElement) => {
-    const size = Number(input.value);
-    if (Number.isFinite(size)) editor.setBrush(tool, { size });
-    input.value = String(editor.brushFor(tool).size);
-  };
   return (
     <>
       <label className="option-field">
         {t("option.size")}
-        <input
-          // 단축키로 크기가 바뀌면 입력란도 새 값으로 다시 그린다.
-          key={`${tool === "eraser" ? "eraser" : "brush"}:${brush.size}`}
-          className="option-input number"
-          type="number"
+        <NumberField
+          value={brush.size}
           min={MIN_BRUSH_SIZE}
           max={MAX_BRUSH_SIZE}
-          defaultValue={brush.size}
-          onBlur={(event) => commit(event.currentTarget)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.currentTarget.blur();
-          }}
+          onCommit={(size) => editor.setBrush(tool, { size })}
         />
       </label>
       <BarButton
@@ -281,49 +250,29 @@ function BrushOptions() {
 function InkOptions() {
   const editor = useEditor();
   const ink = editor.settings.ink;
-  const commitOpacity = (input: HTMLInputElement) => {
-    const value = Number(input.value);
-    if (Number.isFinite(value)) {
-      const opacity = Math.min(MAX_OPACITY, Math.max(0, Math.round(value)));
-      editor.updateSettings({ ink: { ...ink, opacity } });
-    }
-    input.value = String(editor.settings.ink.opacity);
-  };
   return (
     <>
-      <label className="option-field">
+      <div className="option-field">
         {t("option.ink")}
-        <select
-          className="option-input"
+        <Dropdown<InkMode>
+          label={t("option.ink")}
           value={ink.mode}
-          onChange={(event) => {
-            editor.updateSettings({
-              ink: { ...ink, mode: event.target.value as InkMode },
-            });
-            // 선택 상자가 초점을 갖고 있으면 단축키가 먹지 않는다.
-            event.target.blur();
-          }}
-        >
-          {INK_MODES.map((mode) => (
-            <option key={mode} value={mode}>
-              {t(`ink.${mode}`)}
-            </option>
-          ))}
-        </select>
-      </label>
+          options={INK_MODES.map((mode) => ({
+            value: mode,
+            label: t(`ink.${mode}`),
+          }))}
+          onChange={(mode) => editor.updateSettings({ ink: { ...ink, mode } })}
+        />
+      </div>
       <label className="option-field">
         {t("option.opacity")}
-        <input
-          key={`opacity:${ink.opacity}`}
-          className="option-input number"
-          type="number"
+        <NumberField
+          value={ink.opacity}
           min={0}
           max={MAX_OPACITY}
-          defaultValue={ink.opacity}
-          onBlur={(event) => commitOpacity(event.currentTarget)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.currentTarget.blur();
-          }}
+          onCommit={(opacity) =>
+            editor.updateSettings({ ink: { ...ink, opacity } })
+          }
         />
       </label>
       <div className="separator" />
@@ -338,12 +287,12 @@ function EyedropperOptions() {
     editor.updateSettings({ eyedropper: { ...options, ...change } });
   return (
     <>
-      <Check
+      <Checkbox
         label={t("option.allLayers")}
         checked={options.sample === "merged"}
         onChange={(merged) => update({ sample: merged ? "merged" : "layer" })}
       />
-      <Check
+      <Checkbox
         label={t("option.pickTransparent")}
         checked={options.pickTransparent}
         onChange={(pickTransparent) => update({ pickTransparent })}
@@ -358,44 +307,29 @@ function RegionOptions({ target }: { target: "fill" | "wand" }) {
   const options = editor.settings[target];
   const update = (change: Partial<RegionSettings>) =>
     editor.updateSettings({ [target]: { ...options, ...change } });
-  const commitTolerance = (input: HTMLInputElement) => {
-    const value = Number(input.value);
-    if (Number.isFinite(value)) {
-      update({
-        tolerance: Math.min(MAX_TOLERANCE, Math.max(0, Math.round(value))),
-      });
-    }
-    input.value = String(editor.settings[target].tolerance);
-  };
   return (
     <>
       <label className="option-field">
         {t("option.tolerance")}
-        <input
-          key={`${target}:${options.tolerance}`}
-          className="option-input number"
-          type="number"
+        <NumberField
+          value={options.tolerance}
           min={0}
           max={MAX_TOLERANCE}
-          defaultValue={options.tolerance}
-          onBlur={(event) => commitTolerance(event.currentTarget)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") event.currentTarget.blur();
-          }}
+          onCommit={(tolerance) => update({ tolerance })}
         />
       </label>
-      <Check
+      <Checkbox
         label={t("option.contiguous")}
         checked={options.contiguous}
         onChange={(contiguous) => update({ contiguous })}
       />
-      <Check
+      <Checkbox
         label={t("option.diagonal")}
         checked={options.diagonal}
         disabled={!options.contiguous}
         onChange={(diagonal) => update({ diagonal })}
       />
-      <Check
+      <Checkbox
         label={t("option.allLayers")}
         checked={options.sample === "merged"}
         onChange={(merged) => update({ sample: merged ? "merged" : "layer" })}
@@ -435,51 +369,15 @@ function TextOptions() {
       </datalist>
       <label className="option-field">
         {t("option.size")}
-        <input
-          className="option-input number"
-          type="number"
+        <NumberField
+          value={textStyle.size}
           min={MIN_TEXT_SIZE}
           max={MAX_TEXT_SIZE}
-          value={textStyle.size}
-          onChange={(event) => {
-            const size = Number(event.target.value);
-            if (Number.isFinite(size) && size > 0) {
-              editor.updateSettings({ textStyle: { ...textStyle, size } });
-            }
-          }}
+          onCommit={(size) =>
+            editor.updateSettings({ textStyle: { ...textStyle, size } })
+          }
         />
       </label>
     </>
-  );
-}
-
-function Check({
-  label,
-  title,
-  checked,
-  disabled = false,
-  onChange,
-}: {
-  label: string;
-  title?: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    // 체크박스가 초점을 가져가면 Space가 체크박스를 누르게 되므로 초점을 주지 않는다.
-    <label
-      className={`option-field ${disabled ? "disabled" : ""}`}
-      title={title}
-      onMouseDown={(event) => event.preventDefault()}
-    >
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
-      />
-      {label}
-    </label>
   );
 }

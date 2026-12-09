@@ -13,6 +13,8 @@ import {
 import { colorsEqual, MAX_LAYER_OPACITY, toHex } from "../core";
 import { type ColorSlot, MouseButton } from "../editor/editor";
 import { BarButton } from "./BarButton";
+import { NumberField } from "./controls/NumberField";
+import { Slider } from "./controls/Slider";
 import { ColorEditor } from "./ColorPicker";
 import { cssColor } from "./css";
 import { useContextMenu } from "./useContextMenu";
@@ -213,42 +215,25 @@ function LayerOpacity() {
   const { document } = editor;
   const index = document.activeLayer;
   const opacity = document.layer.opacity;
-  const commit = (input: HTMLInputElement) => {
-    editor.setLayerOpacity(index, Number(input.value));
-    input.value = String(editor.document.layer.opacity);
-  };
   return (
-    <label className="layer-opacity option-field">
+    <div className="layer-opacity option-field">
       {t("option.opacity")}
-      <input
-        type="range"
-        min={0}
-        max={MAX_LAYER_OPACITY}
+      <Slider
+        label={t("option.opacity")}
         value={opacity}
-        onChange={(event) =>
-          editor.previewLayerOpacity(index, Number(event.target.value))
-        }
-        onPointerUp={(event) => {
-          commit(event.currentTarget);
-          // 슬라이더가 초점을 갖고 있으면 화살표 키가 슬라이더와 단축키를 함께 움직인다.
-          event.currentTarget.blur();
-        }}
-        onBlur={(event) => commit(event.currentTarget)}
-      />
-      <input
-        // 다른 레이어를 고르거나 슬라이더로 바꾸면 입력란도 새 값으로 다시 그린다.
-        key={`${document.layer.id}:${opacity}`}
-        className="option-input number"
-        type="number"
         min={0}
         max={MAX_LAYER_OPACITY}
-        defaultValue={opacity}
-        onBlur={(event) => commit(event.currentTarget)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") event.currentTarget.blur();
-        }}
+        onInput={(value) => editor.previewLayerOpacity(index, value)}
+        onCommit={(value) => editor.setLayerOpacity(index, value)}
       />
-    </label>
+      <NumberField
+        label={t("option.opacity")}
+        value={opacity}
+        min={0}
+        max={MAX_LAYER_OPACITY}
+        onCommit={(value) => editor.setLayerOpacity(index, value)}
+      />
+    </div>
   );
 }
 

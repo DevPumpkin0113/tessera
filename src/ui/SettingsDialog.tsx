@@ -2,6 +2,8 @@ import { useEffect, useRef } from "react";
 import { type CommandId, commandLabel, COMMANDS } from "../editor/commands";
 import { RIGHT_CLICK_MODES, type RightClickMode } from "../editor/settings";
 import { type Language, LANGUAGES, type MessageKey, t } from "../i18n";
+import { Dialog } from "./controls/Dialog";
+import { Dropdown } from "./controls/Dropdown";
 import { useEditor } from "./useEditor";
 
 /** 단축키 목록의 묶음 제목. 명령 ID의 앞부분(`file.` 등)으로 나눈다. */
@@ -44,77 +46,61 @@ export function SettingsDialog() {
   }, []);
 
   return (
-    <div
-      className="dialog-backdrop"
-      onPointerDown={() => editor.closeSettings()}
+    <Dialog
+      title={t("settings.title")}
+      className="settings-dialog"
+      onClose={() => editor.closeSettings()}
+      footer={
+        <button
+          ref={closeRef}
+          type="button"
+          className="primary"
+          onClick={() => editor.closeSettings()}
+        >
+          {t("settings.close")}
+        </button>
+      }
     >
-      <div
-        className="dialog settings-dialog"
-        role="dialog"
-        aria-label={t("settings.title")}
-        onPointerDown={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") editor.closeSettings();
-        }}
-      >
-        <h2>{t("settings.title")}</h2>
-        <label className="field">
-          <span>{t("settings.language")}</span>
-          <select
-            value={appSettings.language}
-            onChange={(event) =>
-              editor.setLanguage(event.target.value as Language)
-            }
-          >
-            {LANGUAGES.map((language) => (
-              <option key={language} value={language}>
-                {commandLabel(`language.${language}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          <span>{t("settings.rightClick")}</span>
-          <select
-            value={appSettings.rightClick}
-            onChange={(event) =>
-              editor.setRightClickMode(event.target.value as RightClickMode)
-            }
-          >
-            {RIGHT_CLICK_MODES.map((mode) => (
-              <option key={mode} value={mode}>
-                {t(`rightClick.${mode}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <h3>{t("settings.shortcuts")}</h3>
-        <div className="shortcut-list">
-          {commandGroups().map(([group, ids]) => (
-            <section key={group}>
-              <h4>{t(GROUP_TITLES[group] ?? "settings.other")}</h4>
-              {ids.map((id) => (
-                <div key={id} className="shortcut-row" title={id}>
-                  <span>{commandLabel(id)}</span>
-                  <span className="shortcut-keys">
-                    {editor.keymap.labels(id).join(", ")}
-                  </span>
-                </div>
-              ))}
-            </section>
-          ))}
-        </div>
-        <div className="dialog-footer">
-          <button
-            ref={closeRef}
-            type="button"
-            className="primary"
-            onClick={() => editor.closeSettings()}
-          >
-            {t("settings.close")}
-          </button>
-        </div>
+      <div className="field">
+        <span>{t("settings.language")}</span>
+        <Dropdown<Language>
+          label={t("settings.language")}
+          value={appSettings.language}
+          options={LANGUAGES.map((language) => ({
+            value: language,
+            label: commandLabel(`language.${language}`),
+          }))}
+          onChange={(language) => editor.setLanguage(language)}
+        />
       </div>
-    </div>
+      <div className="field">
+        <span>{t("settings.rightClick")}</span>
+        <Dropdown<RightClickMode>
+          label={t("settings.rightClick")}
+          value={appSettings.rightClick}
+          options={RIGHT_CLICK_MODES.map((mode) => ({
+            value: mode,
+            label: t(`rightClick.${mode}`),
+          }))}
+          onChange={(mode) => editor.setRightClickMode(mode)}
+        />
+      </div>
+      <h3>{t("settings.shortcuts")}</h3>
+      <div className="shortcut-list">
+        {commandGroups().map(([group, ids]) => (
+          <section key={group}>
+            <h4>{t(GROUP_TITLES[group] ?? "settings.other")}</h4>
+            {ids.map((id) => (
+              <div key={id} className="shortcut-row" title={id}>
+                <span>{commandLabel(id)}</span>
+                <span className="shortcut-keys">
+                  {editor.keymap.labels(id).join(", ")}
+                </span>
+              </div>
+            ))}
+          </section>
+        ))}
+      </div>
+    </Dialog>
   );
 }
