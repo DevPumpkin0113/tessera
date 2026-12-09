@@ -16,6 +16,14 @@ import {
   SIMPLE_INK,
 } from "../core";
 import { type Language, LANGUAGES } from "../i18n";
+import {
+  DEFAULT_GRID,
+  GRID_MODES,
+  type GridSettings,
+  MAX_GRID_CELL,
+  MAX_GRID_OFFSET,
+  MIN_GRID_CELL,
+} from "./grid";
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE, type TextStyle } from "./text";
 
 /** 그리는 도구에서 오른쪽 버튼이 하는 일. */
@@ -94,12 +102,15 @@ export interface AppSettings {
   /** 화면 언어. `system`은 운영체제 언어를 따른다. */
   language: Language;
   rightClick: RightClickMode;
+  /** 칸 격자(보기 → 격자 설정). */
+  grid: GridSettings;
   tools: ToolSettings;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
   language: "system",
   rightClick: "erase",
+  grid: DEFAULT_GRID,
   tools: DEFAULT_TOOL_SETTINGS,
 };
 
@@ -185,6 +196,23 @@ const eyedropper: Reader<EyedropperSettings> = (value) => {
     : undefined;
 };
 
+/** 빠진 항목은 기본값으로 채우고, 틀린 항목이 하나라도 있으면 통째로 버린다. */
+const grid: Reader<GridSettings> = (value) => {
+  if (!isObject(value)) return undefined;
+  const cell = clamped(MIN_GRID_CELL, MAX_GRID_CELL);
+  const offset = clamped(0, MAX_GRID_OFFSET);
+  const read = {
+    mode: oneOf(GRID_MODES)(value.mode ?? DEFAULT_GRID.mode),
+    width: cell(value.width ?? DEFAULT_GRID.width),
+    height: cell(value.height ?? DEFAULT_GRID.height),
+    x: offset(value.x ?? DEFAULT_GRID.x),
+    y: offset(value.y ?? DEFAULT_GRID.y),
+  };
+  return Object.values(read).every((v) => v !== undefined)
+    ? (read as GridSettings)
+    : undefined;
+};
+
 /** 도구 옵션 항목마다 읽는 방법. 새 옵션은 `ToolSettings`, 기본값, 여기에 함께 더한다. */
 const TOOL_READERS: { [K in keyof ToolSettings]: Reader<ToolSettings[K]> } = {
   brush,
@@ -222,6 +250,10 @@ export function parseSettings(value: unknown): {
         problems.push(
           `rightClick must be one of ${RIGHT_CLICK_MODES.join(", ")}`,
         );
+    } else if (key === "grid") {
+      const read = grid(entry);
+      if (read) settings.grid = read;
+      else problems.push("invalid grid setting");
     } else if (key === "tools") {
       problems.push(...readTools(entry, settings.tools));
     } else {

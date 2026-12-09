@@ -55,6 +55,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   "edit.nudgeDownFar": ["Shift+ArrowDown"],
 
   "view.grid": ["Ctrl+Shift+Quote"],
+  "view.tileGrid": ["Ctrl+Quote"],
   "view.zoomIn": ["Ctrl+Equal", "Ctrl+NumpadAdd"],
   "view.zoomOut": ["Ctrl+Minus", "Ctrl+NumpadSubtract"],
   "view.fit": ["Ctrl+Digit0", "Ctrl+Numpad0"],

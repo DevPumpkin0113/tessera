@@ -65,6 +65,19 @@ describe("settings", () => {
     ]);
   });
 
+  it("reads the grid, filling missing values and rejecting bad ones", () => {
+    expect(parseSettings({ grid: { mode: "iso", width: 32 } })).toEqual({
+      settings: {
+        ...defaultSettings(),
+        grid: { mode: "iso", width: 32, height: 16, x: 0, y: 0 },
+      },
+      problems: [],
+    });
+    const { settings, problems } = parseSettings({ grid: { mode: "hex" } });
+    expect(settings.grid).toEqual(DEFAULT_SETTINGS.grid);
+    expect(problems).toEqual(["invalid grid setting"]);
+  });
+
   it("does not share default objects between instances", () => {
     const a = defaultSettings();
     a.tools.shapeFilled = true;
@@ -75,6 +88,7 @@ describe("settings", () => {
     const original = defaultSettings();
     original.rightClick = "background";
     original.tools.text = "hello";
+    original.grid = { mode: "iso", width: 32, height: 16, x: 4, y: 2 };
     const text = serializeSettings(original);
     expect(parseSettings(JSON.parse(text))).toEqual({
       settings: original,

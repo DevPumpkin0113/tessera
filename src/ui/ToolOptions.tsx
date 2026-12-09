@@ -2,6 +2,7 @@ import {
   IconCheck,
   IconCircleFilled,
   IconSquareFilled,
+  IconGrid4x4,
   IconGridDots,
   IconMinus,
   IconPlus,
@@ -30,7 +31,8 @@ import { BarButton } from "./BarButton";
 import { Checkbox } from "./controls/Checkbox";
 import { Dropdown } from "./controls/Dropdown";
 import { NumberField } from "./controls/NumberField";
-import { commandTitle } from "./menus";
+import { commandTitle, gridContextMenu } from "./menus";
+import { useContextMenu } from "./useContextMenu";
 import { useEditor } from "./useEditor";
 
 /** 텍스트 도구에서 고를 수 있는 글꼴. 시스템에 깔린 글꼴 이름을 직접 적어도 된다. */
@@ -46,6 +48,7 @@ const TEXT_FONTS = [
 /** 메뉴 아래 줄. 지금 도구와 그 도구의 옵션, 오른쪽에 보기 조작. */
 export function ToolOptions() {
   const editor = useEditor();
+  const openContextMenu = useContextMenu();
   return (
     <div className="tool-options">
       <span className="tool-name">{toolLabel(editor.tool)}</span>
@@ -66,6 +69,16 @@ export function ToolOptions() {
       >
         <IconGridDots size={16} />
       </BarButton>
+      {/* 우클릭하면 격자 설정을 열 수 있다. */}
+      <span onContextMenu={(event) => openContextMenu(event, gridContextMenu)}>
+        <BarButton
+          title={commandTitle(editor, "view.tileGrid")}
+          active={editor.showTileGrid}
+          onClick={() => editor.toggleTileGrid()}
+        >
+          <IconGrid4x4 size={16} />
+        </BarButton>
+      </span>
       <div className="separator" />
       <BarButton
         title={commandTitle(editor, "view.zoomOut")}

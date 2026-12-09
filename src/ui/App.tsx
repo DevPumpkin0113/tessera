@@ -5,6 +5,7 @@ import { CanvasView } from "./CanvasView";
 import { ContextMenuHost } from "./ContextMenu";
 import { FrameStrip } from "./FrameStrip";
 import { NewSpriteDialog } from "./NewSpriteDialog";
+import { GridSettingsDialog } from "./GridSettingsDialog";
 import { SettingsDialog } from "./SettingsDialog";
 import { SidePanel } from "./SidePanel";
 import { StatusBar } from "./StatusBar";
@@ -40,6 +41,7 @@ function EditorShell() {
       <StatusBar />
       {editor.newSpriteOpen && <NewSpriteDialog />}
       {editor.settingsOpen && <SettingsDialog />}
+      {editor.gridSettingsOpen && <GridSettingsDialog />}
     </div>
   );
 }

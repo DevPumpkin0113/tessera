@@ -56,6 +56,8 @@ const BASE_COMMANDS = {
   "edit.nudgeDownFar": { repeat: true },
 
   "view.grid": {},
+  "view.tileGrid": {},
+  "view.gridSettings": {},
   "view.onionSkin": {},
   "view.zoomIn": { repeat: true },
   "view.zoomOut": { repeat: true },

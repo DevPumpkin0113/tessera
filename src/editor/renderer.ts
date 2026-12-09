@@ -6,11 +6,15 @@ import {
   type PixelPos,
   type PixelRect,
 } from "../core";
+import { gridLines, type GridSettings } from "./grid";
 import { type CanvasLayout } from "./viewport";
 
 /** 이 배율 이상에서만 픽셀 격자를 그린다. 더 작으면 격자가 그림을 덮는다. */
 const GRID_MIN_ZOOM = 4;
 const GRID_COLOR = "rgba(26, 26, 26, 0.35)";
+/** 칸 격자 한 칸이 이 장치 픽셀보다 작으면 그리지 않는다. 선이 그림을 덮는다. */
+const TILE_GRID_MIN_CELL_PX = 4;
+const TILE_GRID_COLOR = "rgb(64, 150, 255)";
 const BACKDROP_COLOR = "#18191b";
 /** 투명 배경 체크무늬 한 칸의 캔버스 픽셀 수. 1이면 격자선과 겹쳐 격자가 안 보인다. */
 const CHECKER_CANVAS_PX = 4;
@@ -30,6 +34,8 @@ export type Overlay =
 
 export interface PaintOptions {
   showGrid: boolean;
+  /** 켜져 있으면 칸 격자 설정. */
+  tileGrid: GridSettings | null;
   /** 0이면 어니언 스킨을 그리지 않는다. */
   onionOpacity: number;
   floating: FloatingPixels | null;
@@ -74,6 +80,9 @@ export class CanvasRenderer {
     context.drawImage(this.sprite!, originX, originY, width, height);
     if (options.showGrid && zoom >= GRID_MIN_ZOOM) {
       paintGrid(context, layout);
+    }
+    if (options.tileGrid) {
+      paintTileGrid(context, layout, options.tileGrid);
     }
     if (options.selection) {
       const { mask, dx, dy } = options.selection;
@@ -162,6 +171,28 @@ function paintGrid(
   for (let y = visible.y; y <= visible.y + visible.height; y++) {
     context.fillRect(left, originY + y * zoom, width, 1);
   }
+}
+
+/** 칸 격자. 사각형 선은 장치 픽셀에 맞춰 선명하게, 아이소 선은 기울어진 선으로 그린다. */
+function paintTileGrid(
+  context: CanvasRenderingContext2D,
+  layout: CanvasLayout,
+  grid: GridSettings,
+): void {
+  const { originX, originY, zoom } = layout;
+  if (Math.min(grid.width, grid.height) * zoom < TILE_GRID_MIN_CELL_PX) return;
+  const visible = layout.visiblePixels();
+  if (!visible) return;
+  // 픽셀 격자 위에 겹치지 않게 반 장치 픽셀 옮겨 1픽셀 두께로 긋는다.
+  const half = grid.mode === "rect" ? 0.5 : 0;
+  context.beginPath();
+  for (const s of gridLines(grid, visible)) {
+    context.moveTo(originX + s.x1 * zoom + half, originY + s.y1 * zoom + half);
+    context.lineTo(originX + s.x2 * zoom + half, originY + s.y2 * zoom + half);
+  }
+  context.lineWidth = 1;
+  context.strokeStyle = TILE_GRID_COLOR;
+  context.stroke();
 }
 
 /** 픽셀 모서리 좌표의 변들을 흰색·검은색 점선으로 그린다. 어느 배경에서도 보이게. */

@@ -60,6 +60,7 @@ import {
   t,
 } from "../i18n";
 import { type CommandId, ZOOM_PRESETS } from "./commands";
+import { type GridSettings } from "./grid";
 import { DEFAULT_BINDINGS, type KeyInput, Keymap } from "./keymap";
 import { MAX_PALETTE_COLORS, Palette } from "./palette";
 import * as platform from "./platform";
@@ -217,6 +218,8 @@ export class Editor {
   readonly palette = new Palette();
   keymap = new Keymap(DEFAULT_BINDINGS);
   showGrid = true;
+  /** 칸 격자. 칸 크기와 모양은 `appSettings.grid`. */
+  showTileGrid = false;
   onionSkin = false;
   playing = false;
   hover: PixelPos | null = null;
@@ -230,6 +233,7 @@ export class Editor {
   private hoverHandle: HandleHit | null = null;
   newSpriteOpen = false;
   settingsOpen = false;
+  gridSettingsOpen = false;
   readonly stats = new FrameStats();
   stress: StressDriver | null = null;
 
@@ -449,6 +453,7 @@ export class Editor {
       this.currentLayout(),
       {
         showGrid: this.showGrid,
+        tileGrid: this.showTileGrid ? this.appSettings.grid : null,
         onionOpacity: this.onionSkin && !this.playing ? ONION_OPACITY : 0,
         floating: this.floating ? floatingPixels(this.floating) : null,
         selection: this.selectionOverlay(),
@@ -692,6 +697,23 @@ export class Editor {
   toggleGrid(): void {
     this.showGrid = !this.showGrid;
     this.notify();
+  }
+
+  toggleTileGrid(): void {
+    this.showTileGrid = !this.showTileGrid;
+    this.notify();
+  }
+
+  get grid(): GridSettings {
+    return this.appSettings.grid;
+  }
+
+  /** 칸 격자를 바꾼다. 바꾸는 것을 볼 수 있게 격자를 켠다. */
+  setGrid(change: Partial<GridSettings>): void {
+    this.appSettings.grid = { ...this.appSettings.grid, ...change };
+    this.showTileGrid = true;
+    this.notify();
+    this.scheduleSettingsSave();
   }
 
   toggleOnionSkin(): void {
@@ -1884,6 +1906,8 @@ export class Editor {
         return { enabled: this.hasSelection };
       case "view.grid":
         return { checked: this.showGrid, enabled: true };
+      case "view.tileGrid":
+        return { checked: this.showTileGrid, enabled: true };
       case "view.onionSkin":
         return { checked: this.onionSkin, enabled: true };
       case "view.stress":
@@ -1993,6 +2017,8 @@ export class Editor {
         else this.stopPlayback();
       },
       "view.grid": () => this.toggleGrid(),
+      "view.tileGrid": () => this.toggleTileGrid(),
+      "view.gridSettings": () => this.openGridSettings(),
       "view.onionSkin": () => this.toggleOnionSkin(),
       "view.zoomIn": () => this.zoomAtCenter(1),
       "view.zoomOut": () => this.zoomAtCenter(-1),
@@ -2067,9 +2093,19 @@ export class Editor {
     this.notify();
   }
 
+  openGridSettings(): void {
+    this.gridSettingsOpen = true;
+    this.notify();
+  }
+
+  closeGridSettings(): void {
+    this.gridSettingsOpen = false;
+    this.notify();
+  }
+
   /** 대화상자가 떠 있으면 단축키를 받지 않는다. */
   get dialogOpen(): boolean {
-    return this.newSpriteOpen || this.settingsOpen;
+    return this.newSpriteOpen || this.settingsOpen || this.gridSettingsOpen;
   }
 
   /** New Sprite 확인. 크기가 틀리면 `false`를 돌려주고 창을 그대로 둔다. */

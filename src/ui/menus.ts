@@ -68,6 +68,8 @@ const MENU_LAYOUT: MenuLayout = [
     label: "menu.view",
     items: [
       "view.grid",
+      "view.tileGrid",
+      "view.gridSettings",
       "view.onionSkin",
       "-",
       "view.zoomIn",
@@ -176,6 +178,11 @@ export function layerContextMenu(
 /** 프레임 썸네일의 우클릭 패널. 우클릭한 프레임이 이미 골라진 상태에서 연다. */
 export function frameContextMenu(editor: Editor): MenuEntry[] {
   return commandEntries(editor, FRAME_CONTEXT_ITEMS);
+}
+
+/** 도구 옵션 줄의 칸 격자 단추를 우클릭했을 때. */
+export function gridContextMenu(editor: Editor): MenuEntry[] {
+  return commandEntries(editor, ["view.tileGrid", "view.gridSettings"]);
 }
 
 /** 창 가장자리에서 떨어뜨릴 거리(px). */
