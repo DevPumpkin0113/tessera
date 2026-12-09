@@ -1,6 +1,7 @@
 /**
  * tessera CLI: 화면 없이 그림 파일을 만들고 고치는 에이전트용 입구.
- * 실행: `npm run -s tessera -- <명령> ...`. 사용법은 `help`, 명령 목록은 `ops`.
+ * 실행: `tessera <명령> ...`(npm link로 등록한 전역 명령, `bin/tessera.js`) 또는 저장소 안에서 `npm run -s tessera -- <명령> ...`.
+ * 사용법은 `help`, 명령 목록은 `ops`.
  * 결과는 표준 출력에 JSON(또는 덤프 글자), 실패는 표준 오류에 한 줄로 쓰고 종료 코드 1을 돌려준다.
  */
 
@@ -16,7 +17,8 @@ const MAX_SIDE = 4096;
 
 const HELP = `tessera — pixel art from the command line (for agents)
 
-Usage: npm run -s tessera -- <command> [options]
+Usage: tessera <command> [options]
+       (inside this repository also: npm run -s tessera -- <command>)
 
 Commands:
   new <file> [--size WxH] [--frames N] [--duration MS] [--empty-palette]

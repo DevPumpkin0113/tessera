@@ -19,7 +19,7 @@
 - 성능 측정: `npx tauri build --no-bundle` 뒤 `src-tauri/target/release/tessera.exe --canvas 256 --zoom 3 --noise --bench` (창이 앞에 있어야 fps가 맞다. 결과는 터미널에 출력되고 앱이 끝난다)
 - 테스트: `npm test`, `npm run test:rust`
 - .aseprite 호환 확인: `TESSERA_ASE_DIR=<읽을 폴더> TESSERA_ASE_OUT=<쓸 폴더> cargo test reads_files -- --ignored --nocapture`(`src-tauri`에서). 다시 쓴 파일을 `aseprite.exe -b <파일> --save-as <폴더>/{frame}.png`로 뽑아 원본과 비교한다. Aseprite 저장소의 `tests/sprites/`가 시험 파일로 쓸 만하다
-- 에이전트용 CLI: `npm run -s tessera -- help`(사용법), `npm run -s tessera -- ops`(편집 명령). 그림을 만들거나 고칠 때 화면 대신 이것을 쓴다. 결과 확인은 `apply ... --preview <png>`나 `render`로 만든 그림, 또는 `dump` 글자 격자로 한다
+- 에이전트용 CLI: `npm run -s tessera -- help`(사용법), `npm run -s tessera -- ops`(편집 명령). 다른 폴더에서는 전역 명령 `tessera`를 쓴다(저장소에서 `npm link`로 등록, `bin/tessera.js`. `npm run`은 저장소 폴더에서 실행되어 상대 경로가 저장소 기준이 된다). 그림을 만들거나 고칠 때 화면 대신 이것을 쓴다. 결과 확인은 `apply ... --preview <png>`나 `render`로 만든 그림, 또는 `dump` 글자 격자로 한다
 - 전체 검사: `npm run check` (타입, 린트, 테스트, 포맷, clippy, Rust 테스트)
 - 포맷: `npm run format`, `npm run format:rust`
 - 빌드: `npm run build:desktop`

@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "bin": {
+    "tessera": "bin/tessera.js"
+  },
   "scripts": {
     "dev": "vite",
     "dev:desktop": "tauri dev",
