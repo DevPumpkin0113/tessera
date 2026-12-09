@@ -7,6 +7,7 @@ tessera 단축키는 Aseprite에 맞추지 않고 사용자가 정한다. 코드
 - 명령 목록: `src/editor/commands.ts`의 `COMMANDS`. 메뉴, 버튼, 단축키가 모두 같은 명령 ID(`edit.undo`, `tool.pencil` 등)를 부른다. 도구는 `tool.<도구 ID>`(`src/editor/tools.ts`), 확대 단계는 `view.zoom1`~`view.zoom32`.
 - 기본 키: `src/editor/keymap.ts`의 `DEFAULT_BINDINGS`. 비어 있는 명령은 메뉴·버튼으로만 쓴다.
 - 메뉴와 툴팁은 키맵에서 키를 읽어 보여 주므로 따로 고칠 곳이 없다.
+- 붓 크기는 `brush.smaller`·`brush.bigger`(기본 `[`·`]`). 지금 도구의 붓을 한 칸씩 바꾸고, 지우개는 자기 붓을 바꾼다.
 - 키는 물리 키(`KeyboardEvent.code`)로 비교한다. 자판 배치나 Shift로 바뀐 글자와 상관없다.
 
 ## 사용자 설정 파일
