@@ -1,0 +1,9 @@
+[package]
+name = "tessera-core"
+description = "UI에 의존하지 않는 tessera 문서 모델과 편집 로직"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+image.workspace = true
