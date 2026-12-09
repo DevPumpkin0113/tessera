@@ -2,6 +2,9 @@
 
 import {
   BLACK,
+  type Brush,
+  brushMask,
+  clampBrushSize,
   clearPixels,
   colorsEqual,
   compositeFrame,
@@ -22,6 +25,7 @@ import {
   rectanglePoints,
   type Rgba,
   sameColorRegion,
+  stampPoints,
   samePos,
   spriteFromDocument,
   stampPixels,
@@ -47,6 +51,7 @@ import { FrameStats } from "./stats";
 import { noiseImage, StressDriver } from "./stress";
 import { renderText } from "./text";
 import {
+  isBrushTool,
   isSelectionTool,
   type ShapeToolId,
   TOOL_IDS,
@@ -387,7 +392,48 @@ export class Editor {
     if (drag?.kind === "lasso") {
       return { kind: "path", points: drag.points };
     }
-    return null;
+    return this.brushOverlay();
+  }
+
+  /** 마우스 아래에 붓 모양 외곽선. 1픽셀 붓은 십자선 커서로 충분해서 그리지 않는다. */
+  private brushOverlay(): Overlay | null {
+    const hover = this.hover;
+    const tool = this.tool;
+    if (!hover || this.spaceHeld || this.drag?.kind === "pan") return null;
+    if (!isBrushTool(tool)) return null;
+    const brush = this.brushFor(tool);
+    if (brush.size <= 1) return null;
+    const { mask, origin } = brushMask(brush);
+    return {
+      kind: "mask",
+      mask,
+      dx: hover.x + origin.x,
+      dy: hover.y + origin.y,
+    };
+  }
+
+  // ---- 붓 ----
+
+  /** 도구가 쓰는 붓. 지우개만 따로 갖고, 나머지 붓 도구는 같은 붓을 쓴다. */
+  brushFor(tool: ToolId): Brush {
+    return tool === "eraser" ? this.settings.eraserBrush : this.settings.brush;
+  }
+
+  setBrush(tool: ToolId, change: Partial<Brush>): void {
+    const key = tool === "eraser" ? "eraserBrush" : "brush";
+    const current = this.settings[key];
+    const next: Brush = {
+      size: clampBrushSize(change.size ?? current.size),
+      shape: change.shape ?? current.shape,
+    };
+    this.updateSettings({ [key]: next });
+  }
+
+  /** 지금 도구의 붓 크기를 한 단계 키우거나 줄인다. 붓을 쓰지 않는 도구면 아무 일도 하지 않는다. */
+  stepBrushSize(direction: 1 | -1): void {
+    if (!isBrushTool(this.tool)) return;
+    const size = this.brushFor(this.tool).size;
+    this.setBrush(this.tool, { size: size + direction });
   }
 
   private advanceBench(now: number): void {
@@ -991,10 +1037,11 @@ export class Editor {
     pos: PixelPos,
     input: PointerInput,
   ): Drag {
+    const brush = this.brushFor(tool);
     const from = input.shift ? this.lastPoint : null;
     const stroke = from
-      ? Stroke.beginLine(this.document, tool, color, from, pos)
-      : Stroke.begin(this.document, tool, color, pos);
+      ? Stroke.beginLine(this.document, tool, color, from, pos, brush)
+      : Stroke.begin(this.document, tool, color, pos, brush);
     return { kind: "paint", stroke, button: input.button };
   }
 
@@ -1196,7 +1243,7 @@ export class Editor {
     constrain: boolean,
   ): void {
     const filled = this.settings.shapeFilled;
-    const points =
+    const outline =
       tool === "line"
         ? linePoints(start, constrain ? constrainLine(start, end) : end)
         : (tool === "rectangle" ? rectanglePoints : ellipsePoints)(
@@ -1204,6 +1251,9 @@ export class Editor {
             constrain ? constrainSquare(start, end) : end,
             filled,
           );
+    // 채운 도형의 안쪽은 붓이 필요 없지만, 가장자리 두께를 맞추려면 붓을 찍어야 한다.
+    // 안쪽에 찍어도 결과가 같으므로 점 전체에 찍는다.
+    const points = stampPoints(outline, this.settings.brush);
     for (const point of points) {
       this.document.setPixel(point, color);
     }
@@ -1330,6 +1380,9 @@ export class Editor {
         return { enabled: document.frames.length > 1 };
       case "color.addToPalette":
         return { enabled: true };
+      case "brush.bigger":
+      case "brush.smaller":
+        return { enabled: isBrushTool(this.tool) };
     }
     if (id.startsWith("tool.")) {
       return { checked: this.tool === id.slice("tool.".length), enabled: true };
@@ -1401,6 +1454,8 @@ export class Editor {
       "view.stress": () => this.toggleStress(),
       "color.swap": () => this.swapColors(),
       "color.addToPalette": () => this.addColorToPalette(),
+      "brush.bigger": () => this.stepBrushSize(1),
+      "brush.smaller": () => this.stepBrushSize(-1),
       "layer.new": () => this.addLayer(),
       "layer.duplicate": () => this.duplicateLayer(),
       "layer.delete": () => this.deleteLayer(),

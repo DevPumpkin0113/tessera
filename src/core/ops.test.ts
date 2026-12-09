@@ -26,6 +26,27 @@ describe("applyOps", () => {
     expect(pixel(ws, 4, 0)?.a ?? 0).toBe(0);
   });
 
+  it("draws with a brush", () => {
+    const ws = workspace();
+    applyOps(ws, [
+      { op: "line", from: [1, 1], to: [5, 1], color: 0, brush: 3 },
+      {
+        op: "pixels",
+        points: [[6, 6]],
+        color: 1,
+        brush: { size: 2, shape: "square" },
+      },
+    ]);
+    expect(pixel(ws, 3, 2)).toEqual(RED);
+    expect(pixel(ws, 0, 0)?.a ?? 0).toBe(0);
+    expect(pixel(ws, 7, 7)).toEqual(BLUE);
+    expect(() =>
+      applyOps(ws, [
+        { op: "line", from: [0, 0], to: [1, 1], color: 0, brush: 0 },
+      ]),
+    ).toThrow(/brush size/);
+  });
+
   it("fills a region and draws a grid with a legend", () => {
     const ws = workspace(4, 4);
     applyOps(ws, [

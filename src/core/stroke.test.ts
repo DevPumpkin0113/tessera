@@ -35,6 +35,27 @@ describe("Stroke", () => {
     expect(row(document, 0, 0, 7).every((c) => c?.a === 255)).toBe(true);
   });
 
+  it("stamps the brush along the stroke", () => {
+    const document = Document.blank(8, 8);
+    const stroke = Stroke.begin(
+      document,
+      "pencil",
+      BLACK,
+      { x: 2, y: 2 },
+      {
+        size: 3,
+        shape: "square",
+      },
+    );
+    stroke.moveTo({ x: 5, y: 2 });
+    stroke.finish();
+    for (const y of [1, 2, 3]) {
+      expect(row(document, y, 1, 6).every((c) => c?.a === 255)).toBe(true);
+    }
+    expect(row(document, 0, 0, 7).every((c) => c?.a === 0)).toBe(true);
+    expect(row(document, 4, 0, 7).every((c) => c?.a === 0)).toBe(true);
+  });
+
   it("clears pixels with the eraser", () => {
     const document = Document.blank(4, 4);
     Stroke.begin(document, "pencil", BLACK, { x: 1, y: 1 }).finish();

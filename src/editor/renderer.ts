@@ -22,7 +22,9 @@ const DASH = 4;
 /** 마우스로 끄는 동안 그림 위에 겹쳐 보이는 모양. */
 export type Overlay =
   | { kind: "rect"; rect: PixelRect }
-  | { kind: "path"; points: readonly PixelPos[] };
+  | { kind: "path"; points: readonly PixelPos[] }
+  /** 붓 미리보기처럼 마스크 외곽선을 `dx`, `dy`만큼 옮겨 그린다. */
+  | { kind: "mask"; mask: Mask; dx: number; dy: number };
 
 export interface PaintOptions {
   showGrid: boolean;
@@ -183,6 +185,16 @@ function paintOverlay(
   layout: CanvasLayout,
   overlay: Overlay,
 ): void {
+  if (overlay.kind === "mask") {
+    paintSegments(
+      context,
+      layout,
+      overlay.mask.edges(),
+      overlay.dx,
+      overlay.dy,
+    );
+    return;
+  }
   const { originX, originY, zoom } = layout;
   context.beginPath();
   if (overlay.kind === "rect") {

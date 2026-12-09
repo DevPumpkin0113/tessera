@@ -3,6 +3,7 @@
  * 단축키는 사람이 직접 고치는 `keymap.json`에 따로 둔다.
  */
 
+import { type Brush, BRUSH_SHAPES, clampBrushSize } from "../core";
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE, type TextStyle } from "./text";
 
 /** 그리는 도구에서 오른쪽 버튼이 하는 일. */
@@ -20,6 +21,10 @@ const MAX_TEXT_LENGTH = 1000;
 
 /** 도구 옵션 줄에서 바꾸는 값. 도구를 바꿔도, 앱을 다시 켜도 유지된다. */
 export interface ToolSettings {
+  /** 연필·직선·사각형·타원의 붓. */
+  brush: Brush;
+  /** 지우개의 붓. 오른쪽 버튼으로 지울 때도 쓴다. */
+  eraserBrush: Brush;
   /** 사각형·타원을 채워서 그린다. */
   shapeFilled: boolean;
   /** 채우기: 이어진 같은 색만(아니면 캔버스 전체의 같은 색). */
@@ -31,6 +36,8 @@ export interface ToolSettings {
 }
 
 export const DEFAULT_TOOL_SETTINGS: ToolSettings = {
+  brush: { size: 1, shape: "circle" },
+  eraserBrush: { size: 1, shape: "circle" },
   shapeFilled: false,
   fillContiguous: true,
   wandContiguous: true,
@@ -62,32 +69,42 @@ function oneOf<T extends string>(options: readonly T[]): Reader<T> {
   return (value) => (options.includes(value as T) ? (value as T) : undefined);
 }
 
-function integer(min: number, max: number): Reader<number> {
-  return (value) =>
-    Number.isInteger(value) &&
-    (value as number) >= min &&
-    (value as number) <= max
-      ? (value as number)
-      : undefined;
-}
-
 function text(maxLength: number): Reader<string> {
   return (value) =>
     typeof value === "string" && value.length <= maxLength ? value : undefined;
 }
 
+/** 범위 밖 숫자는 범위 안으로 맞춰 읽는다. 숫자가 아니면 `undefined`. */
+function clamped(min: number, max: number): Reader<number> {
+  return (value) =>
+    typeof value === "number" && Number.isFinite(value)
+      ? Math.min(max, Math.max(min, Math.round(value)))
+      : undefined;
+}
+
 const textStyle: Reader<TextStyle> = (value) => {
-  if (typeof value !== "object" || value === null) return undefined;
-  const { font, size } = value as Record<string, unknown>;
-  const readFont = text(200)(font);
-  const readSize = integer(MIN_TEXT_SIZE, MAX_TEXT_SIZE)(size);
+  if (!isObject(value)) return undefined;
+  const readFont = text(200)(value.font);
+  const readSize = clamped(MIN_TEXT_SIZE, MAX_TEXT_SIZE)(value.size);
   return readFont !== undefined && readFont !== "" && readSize !== undefined
     ? { font: readFont, size: readSize }
     : undefined;
 };
 
+const brush: Reader<Brush> = (value) => {
+  if (!isObject(value)) return undefined;
+  const shape = oneOf(BRUSH_SHAPES)(value.shape);
+  const size =
+    typeof value.size === "number" && Number.isFinite(value.size)
+      ? clampBrushSize(value.size)
+      : undefined;
+  return shape && size !== undefined ? { size, shape } : undefined;
+};
+
 /** 도구 옵션 항목마다 읽는 방법. 새 옵션은 `ToolSettings`, 기본값, 여기에 함께 더한다. */
 const TOOL_READERS: { [K in keyof ToolSettings]: Reader<ToolSettings[K]> } = {
+  brush,
+  eraserBrush: brush,
   shapeFilled: bool,
   fillContiguous: bool,
   wandContiguous: bool,

@@ -53,6 +53,8 @@ export const DEFAULT_BINDINGS: Bindings = {
   "view.zoom32": ["Digit6", "Numpad6"],
 
   "color.swap": ["KeyX"],
+  "brush.bigger": ["BracketRight"],
+  "brush.smaller": ["BracketLeft"],
   "tool.pencil": ["KeyB"],
   "tool.eraser": ["KeyE"],
   "tool.eyedropper": ["KeyI"],

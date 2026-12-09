@@ -46,6 +46,9 @@ const BASE_COMMANDS = {
   "view.stress": { label: "Stress test" },
 
   "color.swap": { label: "Swap colors" },
+
+  "brush.bigger": { label: "Bigger brush", repeat: true },
+  "brush.smaller": { label: "Smaller brush", repeat: true },
   "color.addToPalette": { label: "Add color to palette" },
 
   "layer.new": { label: "New layer" },

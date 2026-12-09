@@ -1,3 +1,4 @@
+export * from "./brush";
 export * from "./color";
 export * from "./composite";
 export * from "./document";

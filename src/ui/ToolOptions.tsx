@@ -1,5 +1,7 @@
 import {
   IconCheck,
+  IconCircleFilled,
+  IconSquareFilled,
   IconGridDots,
   IconMinus,
   IconPlus,
@@ -7,6 +9,7 @@ import {
   IconX,
   IconZoomScan,
 } from "@tabler/icons-react";
+import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE } from "../core";
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE } from "../editor/text";
 import { isSelectionTool, TOOL_LABELS } from "../editor/tools";
 import { BarButton } from "./BarButton";
@@ -129,11 +132,17 @@ function CurrentToolOptions() {
         />
       );
     case "line":
-      return <span className="hint">Shift snaps to 45°.</span>;
+      return (
+        <>
+          <BrushOptions />
+          <span className="hint">Shift snaps to 45°.</span>
+        </>
+      );
     case "rectangle":
     case "ellipse":
       return (
         <>
+          <BrushOptions />
           <Check
             label="Filled"
             checked={settings.shapeFilled}
@@ -147,13 +156,66 @@ function CurrentToolOptions() {
     case "pencil":
     case "eraser":
       return (
-        <span className="hint">
-          Shift+click draws a line from the last point. Alt picks a color.
-        </span>
+        <>
+          <BrushOptions />
+          <span className="hint">
+            Shift+click draws a line from the last point. Alt picks a color.
+          </span>
+        </>
       );
     default:
       return null;
   }
+}
+
+/** 붓 크기와 모양. 지우개는 자기 붓을, 나머지 붓 도구는 같은 붓을 바꾼다. */
+function BrushOptions() {
+  const editor = useEditor();
+  const tool = editor.tool;
+  const brush = editor.brushFor(tool);
+  const commit = (input: HTMLInputElement) => {
+    const size = Number(input.value);
+    if (Number.isFinite(size)) editor.setBrush(tool, { size });
+    input.value = String(editor.brushFor(tool).size);
+  };
+  return (
+    <>
+      <label
+        className="option-field"
+        title={`Brush size (${commandTitle(editor, "brush.smaller")} / ${commandTitle(editor, "brush.bigger")})`}
+      >
+        Size
+        <input
+          // 단축키로 크기가 바뀌면 입력란도 새 값으로 다시 그린다.
+          key={`${tool === "eraser" ? "eraser" : "brush"}:${brush.size}`}
+          className="option-input number"
+          type="number"
+          min={MIN_BRUSH_SIZE}
+          max={MAX_BRUSH_SIZE}
+          defaultValue={brush.size}
+          onBlur={(event) => commit(event.currentTarget)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+        />
+      </label>
+      <BarButton
+        title="Round brush"
+        active={brush.shape === "circle"}
+        onClick={() => editor.setBrush(tool, { shape: "circle" })}
+      >
+        <IconCircleFilled size={13} />
+      </BarButton>
+      <BarButton
+        title="Square brush"
+        active={brush.shape === "square"}
+        onClick={() => editor.setBrush(tool, { shape: "square" })}
+      >
+        <IconSquareFilled size={13} />
+      </BarButton>
+      <div className="separator" />
+    </>
+  );
 }
 
 function TextOptions() {

@@ -8,6 +8,15 @@
  * - 명령 하나가 실행 취소 한 단계다.
  */
 
+import {
+  type Brush,
+  BRUSH_SHAPES,
+  type BrushShape,
+  MAX_BRUSH_SIZE,
+  MIN_BRUSH_SIZE,
+  PIXEL_BRUSH,
+  stampPoints,
+} from "./brush";
 import { parseHex, type Rgba } from "./color";
 import { clampDuration, type Document } from "./document";
 import { type PixelPos } from "./geometry";
@@ -40,16 +49,31 @@ interface Target {
   frame?: number;
 }
 
+/** 붓. 숫자 하나면 원 모양 그 크기. 없으면 1픽셀. */
+type BrushSpec = number | { size: number; shape?: BrushShape };
+
 export type Op =
   | ({ op: "select" } & Target)
-  | ({ op: "pixels"; points: Point[]; color: ColorSpec } & Target)
-  | ({ op: "line"; from: Point; to: Point; color: ColorSpec } & Target)
+  | ({
+      op: "pixels";
+      points: Point[];
+      color: ColorSpec;
+      brush?: BrushSpec;
+    } & Target)
+  | ({
+      op: "line";
+      from: Point;
+      to: Point;
+      color: ColorSpec;
+      brush?: BrushSpec;
+    } & Target)
   | ({
       op: "rect" | "ellipse";
       from: Point;
       to: Point;
       color: ColorSpec;
       filled?: boolean;
+      brush?: BrushSpec;
     } & Target)
   | ({
       op: "fill";
@@ -174,6 +198,28 @@ function text(value: unknown, field: string): string {
   return value;
 }
 
+function brush(value: unknown): Brush {
+  if (value === undefined) return PIXEL_BRUSH;
+  const spec = typeof value === "number" ? { size: value } : value;
+  if (typeof spec !== "object" || spec === null) {
+    throw new Error("brush must be a size or {size, shape}");
+  }
+  const { size, shape = "circle" } = spec as Record<string, unknown>;
+  if (
+    !Number.isInteger(size) ||
+    (size as number) < MIN_BRUSH_SIZE ||
+    (size as number) > MAX_BRUSH_SIZE
+  ) {
+    throw new Error(
+      `brush size must be an integer ${MIN_BRUSH_SIZE}..${MAX_BRUSH_SIZE}`,
+    );
+  }
+  if (!BRUSH_SHAPES.includes(shape as BrushShape)) {
+    throw new Error(`brush shape must be ${BRUSH_SHAPES.join(" or ")}`);
+  }
+  return { size: size as number, shape: shape as BrushShape };
+}
+
 function bool(value: unknown, field: string, fallback: boolean): boolean {
   if (value === undefined) return fallback;
   if (typeof value !== "boolean") {
@@ -251,14 +297,17 @@ function applyOp(workspace: Workspace, op: Op): void {
       selectTarget(document, op);
       if (!Array.isArray(op.points)) throw new Error("points must be a list");
       const points = op.points.map((p, i) => point(p, `points[${i}]`));
-      paint(document, points, color(op.color));
+      paint(document, stampPoints(points, brush(op.brush)), color(op.color));
       return;
     }
     case "line":
       selectTarget(document, op);
       paint(
         document,
-        linePoints(point(op.from, "from"), point(op.to, "to")),
+        stampPoints(
+          linePoints(point(op.from, "from"), point(op.to, "to")),
+          brush(op.brush),
+        ),
         color(op.color),
       );
       return;
@@ -269,7 +318,10 @@ function applyOp(workspace: Workspace, op: Op): void {
       const filled = bool(op.filled, "filled", false);
       paint(
         document,
-        shape(point(op.from, "from"), point(op.to, "to"), filled),
+        stampPoints(
+          shape(point(op.from, "from"), point(op.to, "to"), filled),
+          brush(op.brush),
+        ),
         color(op.color),
       );
       return;

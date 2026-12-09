@@ -50,3 +50,8 @@ export function isSelectionTool(tool: ToolId): tool is SelectionToolId {
 export function isShapeTool(tool: ToolId): tool is ShapeToolId {
   return tool === "line" || tool === "rectangle" || tool === "ellipse";
 }
+
+/** 붓 크기·모양을 쓰는 도구. */
+export function isBrushTool(tool: ToolId): boolean {
+  return tool === "pencil" || tool === "eraser" || isShapeTool(tool);
+}
