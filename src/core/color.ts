@@ -69,3 +69,48 @@ export function parseHex(text: string): Rgba | null {
     expanded.length === 8 ? channel(3) : 255,
   );
 }
+
+/** 색 선택기에서 쓰는 HSV. `h`는 0~360, `s`·`v`는 0~1. */
+export interface Hsv {
+  readonly h: number;
+  readonly s: number;
+  readonly v: number;
+}
+
+export function rgbToHsv(color: Rgba): Hsv {
+  const r = color.r / 255;
+  const g = color.g / 255;
+  const b = color.b / 255;
+  const max = Math.max(r, g, b);
+  const delta = max - Math.min(r, g, b);
+  let h = 0;
+  if (delta > 0) {
+    if (max === r) h = ((g - b) / delta) % 6;
+    else if (max === g) h = (b - r) / delta + 2;
+    else h = (r - g) / delta + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return { h, s: max === 0 ? 0 : delta / max, v: max };
+}
+
+export function hsvToRgb({ h, s, v }: Hsv, a = 255): Rgba {
+  const chroma = v * s;
+  const sector = (((h % 360) + 360) % 360) / 60;
+  const x = chroma * (1 - Math.abs((sector % 2) - 1));
+  const [r, g, b] =
+    sector < 1
+      ? [chroma, x, 0]
+      : sector < 2
+        ? [x, chroma, 0]
+        : sector < 3
+          ? [0, chroma, x]
+          : sector < 4
+            ? [0, x, chroma]
+            : sector < 5
+              ? [x, 0, chroma]
+              : [chroma, 0, x];
+  const m = v - chroma;
+  const channel = (value: number) => Math.round((value + m) * 255);
+  return rgba(channel(r), channel(g), channel(b), a);
+}

@@ -1,6 +1,11 @@
 export * from "./color";
+export * from "./composite";
 export * from "./document";
+export * from "./floating";
 export * from "./geometry";
-export { MAX_EDITS } from "./history";
+export { type Edit, MAX_EDITS } from "./history";
 export * from "./image";
+export * from "./mask";
+export * from "./raster";
+export * from "./sprite";
 export * from "./stroke";

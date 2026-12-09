@@ -1,41 +1,209 @@
 import { colorsEqual, packColor, type Rgba, unpackColor } from "./color";
 import { type PixelPos, type PixelRect, unionRect } from "./geometry";
-import { History, type PixelChange } from "./history";
+import { type Edit, History } from "./history";
 import { PixelImage } from "./image";
+import { type Mask } from "./mask";
+
+/** 새 프레임의 기본 길이(ms). */
+export const DEFAULT_FRAME_DURATION = 100;
+export const MIN_FRAME_DURATION = 1;
+export const MAX_FRAME_DURATION = 65535;
 
 /**
- * 편집 중인 문서.
+ * 레이어. `cels[프레임]`이 그 프레임의 그림이고, 아무것도 그리지 않은 칸은 `null`이다.
+ * 셀 그림은 늘 캔버스 크기다.
+ */
+export interface Layer {
+  readonly id: number;
+  name: string;
+  visible: boolean;
+  readonly cels: (PixelImage | null)[];
+}
+
+/** 프레임 길이를 허용 범위의 정수로 맞춘다. 숫자가 아니면 기본 길이. */
+export function clampDuration(duration: number): number {
+  if (!Number.isFinite(duration)) {
+    return DEFAULT_FRAME_DURATION;
+  }
+  return Math.round(
+    Math.min(Math.max(duration, MIN_FRAME_DURATION), MAX_FRAME_DURATION),
+  );
+}
+
+/** 문서를 만들 때 넘기는 레이어 내용. */
+export interface LayerSource {
+  readonly name: string;
+  readonly visible: boolean;
+  readonly cels: readonly (PixelImage | null)[];
+}
+
+export interface Frame {
+  duration: number;
+}
+
+/** 진행 중인 픽셀 편집. 픽셀 번호 → 처음 값과 마지막 값. */
+interface PendingPixels {
+  readonly layerId: number;
+  readonly frame: number;
+  image: PixelImage | null;
+  createdCel: boolean;
+  readonly changes: Map<number, { before: number; after: number }>;
+}
+
+/**
+ * 편집 중인 문서. 구조는 Aseprite와 같다: 레이어(아래 → 위) × 프레임, 칸마다 셀 그림.
  *
- * - 바뀐 영역을 모아 두어 렌더러가 그 부분만 다시 올리게 한다.
- * - 편집 묶음(`beginEdit` ~ `endEdit`) 하나를 실행 취소 한 단계로 기록한다.
- *   Aseprite처럼 획 하나가 한 단계다.
+ * - 픽셀 편집 묶음(`beginEdit` ~ `endEdit`) 하나와 레이어·프레임 조작 하나가 각각 실행 취소 한 단계다.
+ * - 픽셀은 늘 지금 레이어·프레임의 셀에 그린다. 선택 영역이 있으면 그 안에만 그린다.
+ * - 화면에 다시 그릴 영역(`takeDirty`)과 내용이 바뀐 횟수(`revision`)를 알려 준다.
  */
 export class Document {
-  readonly image: PixelImage;
+  readonly width: number;
+  readonly height: number;
+  /** 아래에서 위 순서. */
+  readonly layers: Layer[] = [];
+  readonly frames: Frame[] = [];
+  activeLayer = 0;
+  activeFrame = 0;
+  /** 선택 영역. 실행 취소 기록에는 남기지 않는다. */
+  selection: Mask | null = null;
+  /** 그림이나 구조가 바뀔 때마다 늘어난다. 썸네일처럼 비싼 화면이 다시 그릴지 판단한다. */
+  revision = 0;
+
+  private nextLayerId = 1;
   private dirty: PixelRect | null = null;
   private readonly history = new History();
-  /** 진행 중인 편집. 픽셀 번호 → 처음 값과 마지막 값. */
-  private pending: Map<number, { before: number; after: number }> | null = null;
+  private pending: PendingPixels | null = null;
 
-  constructor(image: PixelImage) {
-    this.image = image;
+  private constructor(width: number, height: number) {
+    this.width = width;
+    this.height = height;
   }
 
   static blank(width: number, height: number): Document {
-    return new Document(new PixelImage(width, height));
+    const document = new Document(width, height);
+    document.frames.push({ duration: DEFAULT_FRAME_DURATION });
+    document.layers.push(document.newLayer([null]));
+    return document;
   }
 
-  get width(): number {
-    return this.image.width;
+  /** 그림 하나로 레이어 하나, 프레임 하나짜리 문서를 만든다. PNG 열기가 쓴다. */
+  static fromImage(image: PixelImage): Document {
+    const document = new Document(image.width, image.height);
+    document.frames.push({ duration: DEFAULT_FRAME_DURATION });
+    document.layers.push(document.newLayer([image]));
+    return document;
   }
 
-  get height(): number {
-    return this.image.height;
+  /**
+   * 레이어(아래 → 위)와 프레임 길이로 문서를 만든다. .aseprite 열기가 쓴다.
+   * 레이어마다 `cels`는 프레임 수만큼이고, 셀 그림은 캔버스 크기다.
+   */
+  static fromLayers(
+    width: number,
+    height: number,
+    layers: readonly LayerSource[],
+    durations: readonly number[],
+  ): Document {
+    if (layers.length === 0 || durations.length === 0) {
+      throw new Error("A document needs at least one layer and one frame.");
+    }
+    const document = new Document(width, height);
+    for (const duration of durations) {
+      document.frames.push({ duration: clampDuration(duration) });
+    }
+    for (const source of layers) {
+      const cels = durations.map((_, frame) => {
+        const cel = source.cels[frame] ?? null;
+        if (cel && (cel.width !== width || cel.height !== height)) {
+          throw new Error("Cel size does not match the canvas.");
+        }
+        return cel;
+      });
+      const layer = document.newLayer(cels, source.name);
+      layer.visible = source.visible;
+      document.layers.push(layer);
+    }
+    document.activeLayer = document.layers.length - 1;
+    return document;
   }
 
-  /** 편집 묶음을 시작한다. 이미 진행 중이면 그대로 이어 간다. */
+  get layer(): Layer {
+    return this.layers[this.activeLayer];
+  }
+
+  cel(layerIndex: number, frame: number): PixelImage | null {
+    return this.layers[layerIndex]?.cels[frame] ?? null;
+  }
+
+  /** 지금 레이어·프레임의 셀. 비어 있으면 `null`. */
+  activeCel(): PixelImage | null {
+    return this.cel(this.activeLayer, this.activeFrame);
+  }
+
+  // ---- 픽셀 편집 ----
+
+  /** 픽셀 편집 묶음을 시작한다. 이미 진행 중이면 그대로 이어 간다. */
   beginEdit(): void {
-    this.pending ??= new Map();
+    this.pending ??= {
+      layerId: this.layer.id,
+      frame: this.activeFrame,
+      image: this.activeCel(),
+      createdCel: false,
+      changes: new Map(),
+    };
+  }
+
+  isEditing(): boolean {
+    return this.pending !== null;
+  }
+
+  /**
+   * 픽셀을 바꾼다. 편집 묶음 안에서만 쓴다. 바뀌었으면 `true`.
+   * `clip`이면 선택 영역 밖은 건너뛴다. 옮긴 픽셀을 내려놓을 때는 `false`로 부른다.
+   */
+  setPixel(pos: PixelPos, color: Rgba, clip = true): boolean {
+    const pending = this.pending;
+    if (!pending || !this.contains(pos)) {
+      return false;
+    }
+    if (clip && this.selection && !this.selection.has(pos.x, pos.y)) {
+      return false;
+    }
+    const index = pos.y * this.width + pos.x;
+    if (!pending.image) {
+      if (color.a === 0) {
+        return false;
+      }
+      pending.image = new PixelImage(this.width, this.height);
+      pending.createdCel = true;
+      this.layerById(pending.layerId)!.cels[pending.frame] = pending.image;
+    }
+    const image = pending.image;
+    const before = image.at(index);
+    if (colorsEqual(before, color)) {
+      return false;
+    }
+    image.setAt(index, color);
+    const after = packColor(color);
+    const existing = pending.changes.get(index);
+    if (existing) {
+      existing.after = after;
+    } else {
+      pending.changes.set(index, { before: packColor(before), after });
+    }
+    this.markDirty({ x: pos.x, y: pos.y, width: 1, height: 1 });
+    return true;
+  }
+
+  /** 진행 중인 편집에서 바꾼 픽셀을 처음 값으로 되돌린다. 묶음은 열어 둔다. 도형 미리보기가 쓴다. */
+  revertPending(): void {
+    const pending = this.pending;
+    if (!pending?.image) {
+      return;
+    }
+    this.applyChanges(pending.image, pending.changes, "before");
+    pending.changes.clear();
   }
 
   /** 편집 묶음을 끝내고 바뀐 픽셀이 있으면 기록한다. 기록했으면 `true`. */
@@ -45,46 +213,200 @@ export class Document {
     if (!pending) {
       return false;
     }
-    const changes: PixelChange[] = [];
-    for (const [index, change] of pending) {
-      if (change.before !== change.after) {
-        changes.push({ index, ...change });
+    const changes = [...pending.changes].filter(
+      ([, change]) => change.before !== change.after,
+    );
+    const layer = this.layerById(pending.layerId);
+    if (changes.length === 0 || !pending.image) {
+      // 셀을 만들었지만 결국 아무것도 그리지 않았으면 만들기 전으로 돌린다.
+      if (pending.createdCel && layer) {
+        layer.cels[pending.frame] = null;
       }
-    }
-    if (changes.length === 0) {
       return false;
     }
-    this.history.push(changes);
+    const image = pending.image;
+    const recorded = new Map(changes);
+    const { layerId, frame, createdCel } = pending;
+    this.history.push({
+      undo: () => {
+        this.focus(layerId, frame);
+        this.applyChanges(image, recorded, "before");
+        if (createdCel) {
+          this.layerById(layerId)!.cels[frame] = null;
+        }
+      },
+      redo: () => {
+        this.focus(layerId, frame);
+        if (createdCel) {
+          this.layerById(layerId)!.cels[frame] = image;
+        }
+        this.applyChanges(image, recorded, "after");
+      },
+    });
+    this.revision += 1;
     return true;
   }
 
-  isEditing(): boolean {
-    return this.pending !== null;
+  // ---- 레이어 ----
+
+  selectLayer(index: number): void {
+    if (index >= 0 && index < this.layers.length && !this.pending) {
+      this.activeLayer = index;
+    }
   }
 
-  /** 픽셀을 바꾼다. 편집 묶음 안이면 실행 취소 기록에 남긴다. 바뀌었으면 `true`. */
-  setPixel(pos: PixelPos, color: Rgba): boolean {
-    const index = this.image.indexOf(pos);
-    if (index < 0) {
+  /** 지금 레이어 바로 위에 빈 레이어를 만든다. */
+  addLayer(): void {
+    const layer = this.newLayer(this.frames.map(() => null));
+    this.insertLayer(layer, this.activeLayer + 1);
+  }
+
+  duplicateLayer(): void {
+    const source = this.layer;
+    const layer = this.newLayer(
+      source.cels.map((cel) => cel?.clone() ?? null),
+      `${source.name} copy`,
+    );
+    layer.visible = source.visible;
+    this.insertLayer(layer, this.activeLayer + 1);
+  }
+
+  /** 지금 레이어를 지운다. 레이어가 하나뿐이면 지우지 않는다. */
+  deleteLayer(): boolean {
+    if (this.layers.length <= 1 || this.pending) {
       return false;
     }
-    const before = this.image.at(index);
-    if (colorsEqual(before, color)) {
-      return false;
-    }
-    this.image.setAt(index, color);
-    if (this.pending) {
-      const after = packColor(color);
-      const existing = this.pending.get(index);
-      if (existing) {
-        existing.after = after;
-      } else {
-        this.pending.set(index, { before: packColor(before), after });
-      }
-    }
-    this.markDirty({ x: pos.x, y: pos.y, width: 1, height: 1 });
+    const index = this.activeLayer;
+    const layer = this.layers[index];
+    this.record({
+      redo: () => {
+        this.layers.splice(index, 1);
+        this.activeLayer = Math.min(index, this.layers.length - 1);
+      },
+      undo: () => {
+        this.layers.splice(index, 0, layer);
+        this.activeLayer = index;
+      },
+    });
     return true;
   }
+
+  /** 지금 레이어를 위(+1)·아래(-1)로 옮긴다. */
+  moveLayer(delta: number): boolean {
+    const from = this.activeLayer;
+    const to = from + delta;
+    if (to < 0 || to >= this.layers.length || this.pending) {
+      return false;
+    }
+    const swap = (a: number, b: number) => () => {
+      [this.layers[a], this.layers[b]] = [this.layers[b], this.layers[a]];
+    };
+    this.record({
+      redo: () => {
+        swap(from, to)();
+        this.activeLayer = to;
+      },
+      undo: () => {
+        swap(from, to)();
+        this.activeLayer = from;
+      },
+    });
+    return true;
+  }
+
+  renameLayer(index: number, name: string): void {
+    const layer = this.layers[index];
+    const trimmed = name.trim();
+    if (!layer || !trimmed || trimmed === layer.name || this.pending) {
+      return;
+    }
+    const before = layer.name;
+    this.record({
+      redo: () => (layer.name = trimmed),
+      undo: () => (layer.name = before),
+    });
+  }
+
+  /** 보이기·숨기기. Aseprite처럼 실행 취소 기록에는 남기지 않는다. */
+  setLayerVisible(index: number, visible: boolean): void {
+    const layer = this.layers[index];
+    if (layer && layer.visible !== visible) {
+      layer.visible = visible;
+      this.changed();
+    }
+  }
+
+  // ---- 프레임 ----
+
+  selectFrame(index: number): void {
+    if (index >= 0 && index < this.frames.length && !this.pending) {
+      this.activeFrame = index;
+      this.markAllDirty();
+    }
+  }
+
+  /** 지금 프레임 바로 뒤에 빈 프레임을 만든다. */
+  addFrame(): void {
+    this.insertFrame(
+      this.activeFrame + 1,
+      { duration: this.frames[this.activeFrame].duration },
+      this.layers.map(() => null),
+    );
+  }
+
+  /** 지금 프레임을 복제해 바로 뒤에 넣는다. */
+  duplicateFrame(): void {
+    const frame = this.activeFrame;
+    this.insertFrame(
+      frame + 1,
+      { duration: this.frames[frame].duration },
+      this.layers.map((layer) => layer.cels[frame]?.clone() ?? null),
+    );
+  }
+
+  /** 지금 프레임을 지운다. 프레임이 하나뿐이면 지우지 않는다. */
+  deleteFrame(): boolean {
+    if (this.frames.length <= 1 || this.pending) {
+      return false;
+    }
+    const index = this.activeFrame;
+    const frame = this.frames[index];
+    const cels = this.layers.map((layer) => layer.cels[index]);
+    const layers = [...this.layers];
+    this.record({
+      redo: () => {
+        this.frames.splice(index, 1);
+        layers.forEach((layer) => layer.cels.splice(index, 1));
+        this.activeFrame = Math.min(index, this.frames.length - 1);
+      },
+      undo: () => {
+        this.frames.splice(index, 0, frame);
+        layers.forEach((layer, i) => layer.cels.splice(index, 0, cels[i]));
+        this.activeFrame = index;
+      },
+    });
+    return true;
+  }
+
+  setFrameDuration(index: number, duration: number): void {
+    const frame = this.frames[index];
+    const value = clampDuration(duration);
+    if (
+      !frame ||
+      !Number.isFinite(duration) ||
+      frame.duration === value ||
+      this.pending
+    ) {
+      return;
+    }
+    const before = frame.duration;
+    this.record({
+      redo: () => (frame.duration = value),
+      undo: () => (frame.duration = before),
+    });
+  }
+
+  // ---- 실행 취소·저장 ----
 
   canUndo(): boolean {
     return !this.isEditing() && this.history.canUndo();
@@ -100,24 +422,19 @@ export class Document {
       return false;
     }
     const edit = this.history.undo();
-    if (!edit) {
-      return false;
-    }
-    this.apply(edit.changes, "before");
-    return true;
+    edit?.undo();
+    if (edit) this.changed();
+    return edit !== null;
   }
 
-  /** 되돌린 편집을 다시 적용한다. */
   redo(): boolean {
     if (this.isEditing()) {
       return false;
     }
     const edit = this.history.redo();
-    if (!edit) {
-      return false;
-    }
-    this.apply(edit.changes, "after");
-    return true;
+    edit?.redo();
+    if (edit) this.changed();
+    return edit !== null;
   }
 
   /** 저장한 뒤로 바뀌었는지. 실행 취소로 저장 시점에 돌아오면 다시 `false`가 된다. */
@@ -129,6 +446,8 @@ export class Document {
     this.history.markSaved();
   }
 
+  // ---- 다시 그릴 영역 ----
+
   /** 지난 호출 이후 바뀐 영역을 꺼낸다. */
   takeDirty(): PixelRect | null {
     const dirty = this.dirty;
@@ -136,18 +455,100 @@ export class Document {
     return dirty;
   }
 
-  private apply(
-    changes: readonly PixelChange[],
-    side: "before" | "after",
-  ): void {
-    for (const change of changes) {
-      this.image.setAt(change.index, unpackColor(change[side]));
-      const pos = this.image.positionOf(change.index);
-      this.markDirty({ x: pos.x, y: pos.y, width: 1, height: 1 });
-    }
+  markDirty(rect: PixelRect): void {
+    this.dirty = this.dirty ? unionRect(this.dirty, rect) : rect;
   }
 
-  private markDirty(rect: PixelRect): void {
-    this.dirty = this.dirty ? unionRect(this.dirty, rect) : rect;
+  markAllDirty(): void {
+    this.markDirty({ x: 0, y: 0, width: this.width, height: this.height });
+  }
+
+  contains(pos: PixelPos): boolean {
+    return (
+      pos.x >= 0 && pos.y >= 0 && pos.x < this.width && pos.y < this.height
+    );
+  }
+
+  // ---- 내부 ----
+
+  private newLayer(cels: (PixelImage | null)[], name?: string): Layer {
+    const id = this.nextLayerId++;
+    return { id, name: name ?? `Layer ${id}`, visible: true, cels };
+  }
+
+  private layerById(id: number): Layer | undefined {
+    return this.layers.find((layer) => layer.id === id);
+  }
+
+  private insertLayer(layer: Layer, index: number): void {
+    if (this.pending) {
+      return;
+    }
+    const previous = this.activeLayer;
+    this.record({
+      redo: () => {
+        this.layers.splice(index, 0, layer);
+        this.activeLayer = index;
+      },
+      undo: () => {
+        this.layers.splice(index, 1);
+        this.activeLayer = previous;
+      },
+    });
+  }
+
+  private insertFrame(
+    index: number,
+    frame: Frame,
+    cels: (PixelImage | null)[],
+  ): void {
+    if (this.pending) {
+      return;
+    }
+    const previous = this.activeFrame;
+    const layers = [...this.layers];
+    this.record({
+      redo: () => {
+        this.frames.splice(index, 0, frame);
+        layers.forEach((layer, i) => layer.cels.splice(index, 0, cels[i]));
+        this.activeFrame = index;
+      },
+      undo: () => {
+        this.frames.splice(index, 1);
+        layers.forEach((layer) => layer.cels.splice(index, 1));
+        this.activeFrame = previous;
+      },
+    });
+  }
+
+  /** 구조 편집을 적용하고 기록한다. */
+  private record(edit: Edit): void {
+    edit.redo();
+    this.history.push(edit);
+    this.changed();
+  }
+
+  /** 실행 취소한 편집이 있던 레이어·프레임으로 옮겨 바뀐 것이 보이게 한다. */
+  private focus(layerId: number, frame: number): void {
+    const index = this.layers.findIndex((layer) => layer.id === layerId);
+    if (index >= 0) this.activeLayer = index;
+    if (frame < this.frames.length) this.activeFrame = frame;
+  }
+
+  private changed(): void {
+    this.revision += 1;
+    this.markAllDirty();
+  }
+
+  private applyChanges(
+    image: PixelImage,
+    changes: ReadonlyMap<number, { before: number; after: number }>,
+    side: "before" | "after",
+  ): void {
+    for (const [index, change] of changes) {
+      image.setAt(index, unpackColor(change[side]));
+      const pos = image.positionOf(index);
+      this.markDirty({ x: pos.x, y: pos.y, width: 1, height: 1 });
+    }
   }
 }

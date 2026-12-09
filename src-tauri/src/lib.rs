@@ -1,9 +1,12 @@
+mod aseprite;
 mod dev_build;
 mod file;
 mod options;
+mod sprite;
 
 use std::path::PathBuf;
 
+use tauri::Manager;
 use tauri::ipc::{InvokeBody, Request, Response};
 
 use options::StartupOptions;
@@ -38,6 +41,30 @@ fn save_png(request: Request<'_>) -> Result<(), String> {
     file::save_png(&path, width, height, rgba).map_err(|error| error.to_string())
 }
 
+/// .aseprite 파일을 읽어 스프라이트 묶음(`sprite.rs`)으로 돌려준다.
+#[tauri::command]
+fn load_sprite(path: PathBuf) -> Result<Response, String> {
+    let bytes = std::fs::read(&path).map_err(|error| error.to_string())?;
+    let result = aseprite::read(&bytes).map_err(|error| error.to_string())?;
+    Ok(Response::new(sprite::encode_package(
+        &result.sprite,
+        &result.warnings,
+    )))
+}
+
+/// 본문: 저장 경로가 든 스프라이트 묶음(`sprite.rs`). .aseprite로 저장한다.
+#[tauri::command]
+fn save_sprite(request: Request<'_>) -> Result<(), String> {
+    let InvokeBody::Raw(body) = request.body() else {
+        return Err("save_sprite expects raw bytes".into());
+    };
+    let save = || -> Result<(), file::FileError> {
+        let (path, sprite) = sprite::decode_save_package(body)?;
+        file::write_atomically(&PathBuf::from(path), &aseprite::write(&sprite)?)
+    };
+    save().map_err(|error| error.to_string())
+}
+
 fn parse_save_body(body: &[u8]) -> Result<(PathBuf, u32, u32, &[u8]), String> {
     let malformed = || "malformed save request".to_string();
     let header = body.get(..SAVE_HEADER_LEN).ok_or_else(malformed)?;
@@ -50,6 +77,34 @@ fn parse_save_body(body: &[u8]) -> Result<(PathBuf, u32, u32, &[u8]), String> {
     let path_bytes = rest.get(..path_len).ok_or_else(malformed)?;
     let path = std::str::from_utf8(path_bytes).map_err(|_| malformed())?;
     Ok((PathBuf::from(path), width, height, &rest[path_len..]))
+}
+
+/// 사용자 단축키 설정 파일 이름. 앱 설정 폴더(`%APPDATA%/com.tessera.editor/`)에 둔다.
+const KEYMAP_FILE: &str = "keymap.json";
+
+/// 단축키 설정 파일 내용과 경로. 파일이 없으면 내용은 `None`이다. 해석은 화면 쪽이 한다.
+#[derive(serde::Serialize)]
+struct KeymapFile {
+    path: String,
+    contents: Option<String>,
+}
+
+#[tauri::command]
+fn read_keymap(app: tauri::AppHandle) -> Result<KeymapFile, String> {
+    let path = app
+        .path()
+        .app_config_dir()
+        .map_err(|error| error.to_string())?
+        .join(KEYMAP_FILE);
+    let contents = match std::fs::read_to_string(&path) {
+        Ok(text) => Some(text),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => return Err(format!("{}: {error}", path.display())),
+    };
+    Ok(KeymapFile {
+        path: path.display().to_string(),
+        contents,
+    })
 }
 
 /// `--bench` 결과를 터미널에 출력하고 앱을 끝낸다.
@@ -73,6 +128,9 @@ pub fn run() {
             startup_options,
             load_image,
             save_png,
+            load_sprite,
+            save_sprite,
+            read_keymap,
             finish_bench
         ])
         .run(tauri::generate_context!())

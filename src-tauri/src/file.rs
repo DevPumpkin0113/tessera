@@ -1,4 +1,4 @@
-//! PNG 읽기·쓰기. 화면 쪽과는 행 우선 RGBA8(straight alpha) 바이트로 주고받는다.
+//! 이미지 파일 읽기·쓰기와 공통 오류. 화면 쪽과는 행 우선 RGBA8(straight alpha) 바이트로 주고받는다.
 
 use std::fmt;
 use std::fs;
@@ -19,8 +19,16 @@ pub enum FileError {
     Io(io::Error),
     Decode(image::ImageError),
     Encode(image::ImageError),
-    InvalidSize { width: u32, height: u32 },
-    BufferSizeMismatch { expected: usize, actual: usize },
+    InvalidSize {
+        width: u32,
+        height: u32,
+    },
+    BufferSizeMismatch {
+        expected: usize,
+        actual: usize,
+    },
+    /// 파일이나 요청 내용이 형식에 맞지 않는다.
+    Malformed(String),
 }
 
 impl fmt::Display for FileError {
@@ -36,6 +44,7 @@ impl fmt::Display for FileError {
             Self::BufferSizeMismatch { expected, actual } => {
                 write!(f, "expected {expected} bytes of RGBA data, got {actual}")
             }
+            Self::Malformed(reason) => write!(f, "invalid file: {reason}"),
         }
     }
 }
@@ -82,7 +91,7 @@ pub fn load_image(path: &Path) -> Result<RgbaImage, FileError> {
     })
 }
 
-/// RGBA8 바이트를 PNG로 저장한다. 임시 파일에 다 쓴 뒤 이름을 바꿔 기존 파일을 지킨다.
+/// RGBA8 바이트를 PNG로 저장한다.
 pub fn save_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), FileError> {
     validate_size(width, height)?;
     let expected = width as usize * height as usize * 4;
@@ -97,8 +106,13 @@ pub fn save_png(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(),
         .write_image(rgba, width, height, ExtendedColorType::Rgba8)
         .map_err(FileError::Encode)?;
 
+    write_atomically(path, &encoded)
+}
+
+/// 임시 파일에 다 쓴 뒤 이름을 바꿔, 쓰다 실패해도 기존 파일이 깨지지 않게 한다.
+pub fn write_atomically(path: &Path, bytes: &[u8]) -> Result<(), FileError> {
     let temp = temp_path(path);
-    let result = fs::write(&temp, &encoded).and_then(|()| fs::rename(&temp, path));
+    let result = fs::write(&temp, bytes).and_then(|()| fs::rename(&temp, path));
     if result.is_err() {
         let _ = fs::remove_file(&temp);
     }

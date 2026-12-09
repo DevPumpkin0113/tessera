@@ -1,4 +1,11 @@
-import { type Document } from "../core";
+import {
+  compositeRect,
+  type Document,
+  type FloatingPixels,
+  type Mask,
+  type PixelPos,
+  type PixelRect,
+} from "../core";
 import { type CanvasLayout } from "./viewport";
 
 /** 이 배율 이상에서만 픽셀 격자를 그린다. 더 작으면 격자가 그림을 덮는다. */
@@ -9,11 +16,28 @@ const BACKDROP_COLOR = "#18191b";
 const CHECKER_CANVAS_PX = 4;
 const CHECKER_LIGHT = "#c8c8c8";
 const CHECKER_DARK = "#989898";
+/** 선택 외곽선 점선 한 토막(장치 픽셀). */
+const DASH = 4;
+
+/** 마우스로 끄는 동안 그림 위에 겹쳐 보이는 모양. */
+export type Overlay =
+  | { kind: "rect"; rect: PixelRect }
+  | { kind: "path"; points: readonly PixelPos[] };
+
+export interface PaintOptions {
+  showGrid: boolean;
+  /** 0이면 어니언 스킨을 그리지 않는다. */
+  onionOpacity: number;
+  floating: FloatingPixels | null;
+  /** 선택 외곽선. 떠 있는 픽셀을 옮기는 중이면 `dx`, `dy`만큼 옮겨 그린다. */
+  selection: { mask: Mask; dx: number; dy: number } | null;
+  overlay: Overlay | null;
+}
 
 /**
  * Canvas 2D 캔버스 렌더러.
  *
- * 문서 픽셀을 스프라이트 크기의 작은 캔버스에 두고(바뀐 영역만 갱신), 화면 캔버스에
+ * 레이어를 합친 그림을 스프라이트 크기의 작은 캔버스에 두고(바뀐 영역만 다시 합쳐 올림), 화면 캔버스에
  * `imageSmoothingEnabled = false`로 확대해 그린다. 느려지면 이 모듈만 WebGL로 바꾼다.
  */
 export class CanvasRenderer {
@@ -22,15 +46,16 @@ export class CanvasRenderer {
   private checker: HTMLCanvasElement | null = null;
   private pixels: ImageData | null = null;
   private document: Document | null = null;
+  private frame = -1;
 
   /** 그린 영역의 픽셀 수(작업량). 측정용. */
   paint(
     context: CanvasRenderingContext2D,
     document: Document,
     layout: CanvasLayout,
-    showGrid: boolean,
+    options: PaintOptions,
   ): number {
-    const uploaded = this.syncSprite(document);
+    const uploaded = this.syncSprite(document, options);
     const { originX, originY, zoom } = layout;
     const width = document.width * zoom;
     const height = document.height * zoom;
@@ -41,44 +66,70 @@ export class CanvasRenderer {
     context.fillRect(0, 0, canvas.width, canvas.height);
     context.drawImage(this.checker!, originX, originY, width, height);
     context.drawImage(this.sprite!, originX, originY, width, height);
-    if (showGrid && zoom >= GRID_MIN_ZOOM) {
+    if (options.showGrid && zoom >= GRID_MIN_ZOOM) {
       paintGrid(context, layout);
+    }
+    if (options.selection) {
+      const { mask, dx, dy } = options.selection;
+      paintSegments(context, layout, mask.edges(), dx, dy);
+    }
+    if (options.overlay) {
+      paintOverlay(context, layout, options.overlay);
     }
     return uploaded;
   }
 
-  /** 문서가 바뀌었으면 스프라이트 캔버스를 새로 만들고, 아니면 바뀐 영역만 올린다. */
-  private syncSprite(document: Document): number {
+  /** 문서가 바뀌었으면 합성 캔버스를 새로 만들고, 아니면 바뀐 영역만 다시 합쳐 올린다. */
+  private syncSprite(document: Document, options: PaintOptions): number {
+    let dirty = document.takeDirty();
     if (document !== this.document) {
       this.document = document;
       this.sprite = createCanvas(document.width, document.height);
       this.spriteContext = this.sprite.getContext("2d")!;
-      // 문서 버퍼를 그대로 감싼다. 복사하지 않으므로 편집 결과가 바로 보인다.
-      this.pixels = new ImageData(
-        document.image.data,
-        document.width,
-        document.height,
-      );
+      this.pixels = new ImageData(document.width, document.height);
       this.checker = checkerCanvas(document.width, document.height);
-      document.takeDirty();
-      this.spriteContext.putImageData(this.pixels, 0, 0);
-      return document.width * document.height;
+      dirty = { x: 0, y: 0, width: document.width, height: document.height };
     }
-    const dirty = document.takeDirty();
+    if (document.activeFrame !== this.frame) {
+      this.frame = document.activeFrame;
+      dirty = { x: 0, y: 0, width: document.width, height: document.height };
+    }
     if (!dirty) {
       return 0;
     }
+    const rect = clip(dirty, document.width, document.height);
+    if (!rect) {
+      return 0;
+    }
+    compositeRect(document, document.activeFrame, this.pixels!.data, rect, {
+      floating: options.floating,
+      onionOpacity: options.onionOpacity,
+    });
     this.spriteContext!.putImageData(
       this.pixels!,
       0,
       0,
-      dirty.x,
-      dirty.y,
-      dirty.width,
-      dirty.height,
+      rect.x,
+      rect.y,
+      rect.width,
+      rect.height,
     );
-    return dirty.width * dirty.height;
+    return rect.width * rect.height;
   }
+}
+
+function clip(
+  rect: PixelRect,
+  width: number,
+  height: number,
+): PixelRect | null {
+  const x = Math.max(rect.x, 0);
+  const y = Math.max(rect.y, 0);
+  const right = Math.min(rect.x + rect.width, width);
+  const bottom = Math.min(rect.y + rect.height, height);
+  return x < right && y < bottom
+    ? { x, y, width: right - x, height: bottom - y }
+    : null;
 }
 
 /** 보이는 범위의 픽셀 경계마다 장치 픽셀 1개 두께의 선을 그린다. */
@@ -102,6 +153,67 @@ function paintGrid(
   for (let y = visible.y; y <= visible.y + visible.height; y++) {
     context.fillRect(left, originY + y * zoom, width, 1);
   }
+}
+
+/** 픽셀 모서리 좌표의 변들을 흰색·검은색 점선으로 그린다. 어느 배경에서도 보이게. */
+function paintSegments(
+  context: CanvasRenderingContext2D,
+  layout: CanvasLayout,
+  segments: readonly { x1: number; y1: number; x2: number; y2: number }[],
+  dx: number,
+  dy: number,
+): void {
+  const { originX, originY, zoom } = layout;
+  context.beginPath();
+  for (const s of segments) {
+    context.moveTo(
+      originX + (s.x1 + dx) * zoom + 0.5,
+      originY + (s.y1 + dy) * zoom + 0.5,
+    );
+    context.lineTo(
+      originX + (s.x2 + dx) * zoom + 0.5,
+      originY + (s.y2 + dy) * zoom + 0.5,
+    );
+  }
+  strokeDashed(context);
+}
+
+function paintOverlay(
+  context: CanvasRenderingContext2D,
+  layout: CanvasLayout,
+  overlay: Overlay,
+): void {
+  const { originX, originY, zoom } = layout;
+  context.beginPath();
+  if (overlay.kind === "rect") {
+    const { x, y, width, height } = overlay.rect;
+    context.rect(
+      originX + x * zoom + 0.5,
+      originY + y * zoom + 0.5,
+      width * zoom,
+      height * zoom,
+    );
+  } else {
+    overlay.points.forEach((point, i) => {
+      const px = originX + (point.x + 0.5) * zoom;
+      const py = originY + (point.y + 0.5) * zoom;
+      if (i === 0) context.moveTo(px, py);
+      else context.lineTo(px, py);
+    });
+  }
+  strokeDashed(context);
+}
+
+function strokeDashed(context: CanvasRenderingContext2D): void {
+  context.lineWidth = 1;
+  context.setLineDash([DASH, DASH]);
+  context.strokeStyle = "#ffffff";
+  context.lineDashOffset = 0;
+  context.stroke();
+  context.strokeStyle = "#000000";
+  context.lineDashOffset = DASH;
+  context.stroke();
+  context.setLineDash([]);
 }
 
 function checkerCanvas(width: number, height: number): HTMLCanvasElement {

@@ -1,6 +1,6 @@
 import { type Rgba, TRANSPARENT } from "./color";
 import { type Document } from "./document";
-import { type PixelPos, samePos } from "./geometry";
+import { line, type PixelPos, samePos } from "./geometry";
 
 export type PaintTool = "pencil" | "eraser";
 
@@ -73,31 +73,5 @@ export class Stroke {
   /** 획을 끝내고 실행 취소 기록에 남긴다. 바뀐 픽셀이 있었으면 `true`. */
   finish(): boolean {
     return this.document.endEdit();
-  }
-}
-
-/** 두 점을 잇는 브레젠험 직선. 양 끝점을 포함한다. */
-export function line(from: PixelPos, to: PixelPos): PixelPos[] {
-  const dx = Math.abs(to.x - from.x);
-  const dy = -Math.abs(to.y - from.y);
-  const stepX = from.x < to.x ? 1 : -1;
-  const stepY = from.y < to.y ? 1 : -1;
-  let error = dx + dy;
-  let { x, y } = from;
-  const points: PixelPos[] = [];
-  for (;;) {
-    points.push({ x, y });
-    if (x === to.x && y === to.y) {
-      return points;
-    }
-    const doubled = 2 * error;
-    if (doubled >= dy) {
-      error += dy;
-      x += stepX;
-    }
-    if (doubled <= dx) {
-      error += dx;
-      y += stepY;
-    }
   }
 }

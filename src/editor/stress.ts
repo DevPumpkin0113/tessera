@@ -1,6 +1,6 @@
 /** 드래그로 그리는 상황을 흉내 내는 자동 획. 매 프레임 한 구간씩 그린다. */
 
-import { type Document, type Rgba, Stroke } from "../core";
+import { type Document, PixelImage, type Rgba, Stroke } from "../core";
 
 /** 한 프레임에 곡선 위를 나아가는 양(라디안). 256 캔버스에서 프레임당 약 8픽셀, 빠른 드래그 정도다. */
 const STEP_PER_FRAME = 0.02;
@@ -42,17 +42,20 @@ export class StressDriver {
   }
 }
 
-/** 이웃 픽셀 색이 모두 다른 노이즈로 채운다. 최악의 경우를 만든다. */
-export function fillNoise(document: Document, colors: readonly Rgba[]): void {
+/** 이웃 픽셀 색이 모두 다른 노이즈 그림. 최악의 경우를 만든다. */
+export function noiseImage(
+  width: number,
+  height: number,
+  colors: readonly Rgba[],
+): PixelImage {
+  const image = new PixelImage(width, height);
   let state = 0x9e3779b9;
-  for (let y = 0; y < document.height; y++) {
-    for (let x = 0; x < document.width; x++) {
-      state ^= state << 13;
-      state ^= state >>> 17;
-      state ^= state << 5;
-      state >>>= 0;
-      document.setPixel({ x, y }, colors[state % colors.length]);
-    }
+  for (let i = 0; i < width * height; i++) {
+    state ^= state << 13;
+    state ^= state >>> 17;
+    state ^= state << 5;
+    state >>>= 0;
+    image.setAt(i, colors[state % colors.length]);
   }
-  document.takeDirty();
+  return image;
 }

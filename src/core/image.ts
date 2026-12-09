@@ -76,4 +76,18 @@ export class PixelImage {
     data[offset + 2] = color.b;
     data[offset + 3] = color.a;
   }
+
+  clone(): PixelImage {
+    return new PixelImage(this.width, this.height, this.data.slice());
+  }
+
+  /** 모든 픽셀이 투명한지. */
+  isEmpty(): boolean {
+    for (let offset = 3; offset < this.data.length; offset += 4) {
+      if (this.data[offset] !== 0) {
+        return false;
+      }
+    }
+    return true;
+  }
 }

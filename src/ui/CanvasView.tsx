@@ -48,11 +48,14 @@ export function CanvasView() {
     };
   }, [editor]);
 
-  const cursor = editor.panning
-    ? "grabbing"
-    : editor.spaceHeld
-      ? "grab"
-      : "crosshair";
+  const cursor =
+    editor.panning || editor.moving
+      ? "grabbing"
+      : editor.spaceHeld || editor.tool === "hand"
+        ? "grab"
+        : editor.tool === "text"
+          ? "text"
+          : "crosshair";
 
   return (
     <canvas
@@ -74,7 +77,11 @@ export function CanvasView() {
         }
       }}
       onPointerMove={(event) =>
-        editor.pointerMove(pointOf(event.currentTarget, event), event.buttons)
+        editor.pointerMove(
+          pointOf(event.currentTarget, event),
+          event.buttons,
+          event.shiftKey,
+        )
       }
       onPointerUp={(event) => editor.pointerUp(event.button)}
       onPointerLeave={() => editor.pointerLeave()}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { BLACK, type Rgba, TRANSPARENT, WHITE } from "./color";
 import { Document } from "./document";
+import { Mask } from "./mask";
 
 function paint(document: Document, pixels: [number, number][], color: Rgba) {
   document.beginEdit();
@@ -9,21 +10,66 @@ function paint(document: Document, pixels: [number, number][], color: Rgba) {
 }
 
 const pixel = (document: Document, x: number, y: number) =>
-  document.image.get({ x, y });
+  document.activeCel()?.get({ x, y }) ?? TRANSPARENT;
 
 describe("Document", () => {
   it("accumulates and resets the dirty rect", () => {
     const document = Document.blank(8, 8);
-    document.setPixel({ x: 1, y: 1 }, BLACK);
-    document.setPixel({ x: 5, y: 3 }, BLACK);
+    paint(
+      document,
+      [
+        [1, 1],
+        [5, 3],
+      ],
+      BLACK,
+    );
     expect(document.takeDirty()).toEqual({ x: 1, y: 1, width: 5, height: 3 });
     expect(document.takeDirty()).toBeNull();
   });
 
-  it("does not mark an unchanged pixel dirty", () => {
+  it("does not create a cel for transparent paint", () => {
     const document = Document.blank(2, 2);
-    document.setPixel({ x: 0, y: 0 }, TRANSPARENT);
+    paint(document, [[0, 0]], TRANSPARENT);
+    expect(document.activeCel()).toBeNull();
     expect(document.takeDirty()).toBeNull();
+  });
+
+  it("creates a cel on first paint and removes it on undo", () => {
+    const document = Document.blank(2, 2);
+    paint(document, [[0, 0]], BLACK);
+    expect(document.activeCel()).not.toBeNull();
+    document.undo();
+    expect(document.activeCel()).toBeNull();
+    document.redo();
+    expect(pixel(document, 0, 0)).toEqual(BLACK);
+  });
+
+  it("paints only inside the selection unless asked not to clip", () => {
+    const document = Document.blank(4, 4);
+    document.selection = Mask.rect(4, 4, { x: 0, y: 0, width: 2, height: 4 });
+    document.beginEdit();
+    document.setPixel({ x: 1, y: 0 }, BLACK);
+    document.setPixel({ x: 2, y: 0 }, BLACK);
+    document.setPixel({ x: 3, y: 0 }, BLACK, false);
+    document.endEdit();
+    expect(pixel(document, 1, 0)).toEqual(BLACK);
+    expect(pixel(document, 2, 0)).toEqual(TRANSPARENT);
+    expect(pixel(document, 3, 0)).toEqual(BLACK);
+  });
+
+  it("reverts pending pixels but keeps the edit open", () => {
+    const document = Document.blank(4, 4);
+    paint(document, [[0, 0]], WHITE);
+    document.beginEdit();
+    document.setPixel({ x: 0, y: 0 }, BLACK);
+    document.setPixel({ x: 1, y: 0 }, BLACK);
+    document.revertPending();
+    expect(pixel(document, 0, 0)).toEqual(WHITE);
+    document.setPixel({ x: 2, y: 0 }, BLACK);
+    document.endEdit();
+    document.undo();
+    expect(pixel(document, 2, 0)).toEqual(TRANSPARENT);
+    expect(pixel(document, 0, 0)).toEqual(WHITE);
   });
 
   it("undoes a whole edit and redoes it", () => {
@@ -73,10 +119,12 @@ describe("Document", () => {
 
   it("does not record an edit that changes nothing", () => {
     const document = Document.blank(2, 2);
+    paint(document, [[1, 1]], WHITE);
     document.beginEdit();
     document.setPixel({ x: 0, y: 0 }, BLACK);
     document.setPixel({ x: 0, y: 0 }, TRANSPARENT);
     expect(document.endEdit()).toBe(false);
+    document.undo();
     expect(document.canUndo()).toBe(false);
   });
 
@@ -100,5 +148,88 @@ describe("Document", () => {
     expect(document.isModified()).toBe(true);
     document.redo();
     expect(document.isModified()).toBe(false);
+  });
+});
+
+describe("Document layers", () => {
+  it("adds a layer above the active one and undoes it", () => {
+    const document = Document.blank(2, 2);
+    document.addLayer();
+    expect(document.layers).toHaveLength(2);
+    expect(document.activeLayer).toBe(1);
+    document.undo();
+    expect(document.layers).toHaveLength(1);
+    expect(document.activeLayer).toBe(0);
+  });
+
+  it("keeps at least one layer", () => {
+    const document = Document.blank(2, 2);
+    expect(document.deleteLayer()).toBe(false);
+    document.addLayer();
+    expect(document.deleteLayer()).toBe(true);
+    expect(document.layers).toHaveLength(1);
+  });
+
+  it("moves, renames and duplicates layers with undo", () => {
+    const document = Document.blank(2, 2);
+    paint(document, [[0, 0]], BLACK);
+    const bottom = document.layer;
+    document.duplicateLayer();
+    expect(document.layer.name).toBe(`${bottom.name} copy`);
+    expect(document.activeCel()).not.toBe(bottom.cels[0]);
+    expect(pixel(document, 0, 0)).toEqual(BLACK);
+    document.moveLayer(-1);
+    expect(document.layers[1]).toBe(bottom);
+    document.renameLayer(0, "Ink");
+    expect(document.layers[0].name).toBe("Ink");
+    document.undo();
+    document.undo();
+    expect(document.layers[0]).toBe(bottom);
+  });
+
+  it("undoes a stroke on the layer it was made on", () => {
+    const document = Document.blank(2, 2);
+    document.addLayer();
+    paint(document, [[0, 0]], BLACK);
+    document.selectLayer(0);
+    document.undo();
+    expect(document.activeLayer).toBe(1);
+    expect(document.activeCel()).toBeNull();
+  });
+});
+
+describe("Document frames", () => {
+  it("adds empty frames and duplicates cels", () => {
+    const document = Document.blank(2, 2);
+    paint(document, [[0, 0]], BLACK);
+    document.addFrame();
+    expect(document.frames).toHaveLength(2);
+    expect(document.activeFrame).toBe(1);
+    expect(document.activeCel()).toBeNull();
+    document.selectFrame(0);
+    document.duplicateFrame();
+    expect(document.activeFrame).toBe(1);
+    expect(pixel(document, 0, 0)).toEqual(BLACK);
+    expect(document.layer.cels).toHaveLength(3);
+  });
+
+  it("deletes a frame with its cels and restores them on undo", () => {
+    const document = Document.blank(2, 2);
+    document.addFrame();
+    paint(document, [[1, 1]], WHITE);
+    expect(document.deleteFrame()).toBe(true);
+    expect(document.frames).toHaveLength(1);
+    expect(document.layer.cels).toHaveLength(1);
+    document.undo();
+    expect(document.activeFrame).toBe(1);
+    expect(pixel(document, 1, 1)).toEqual(WHITE);
+  });
+
+  it("clamps frame durations", () => {
+    const document = Document.blank(2, 2);
+    document.setFrameDuration(0, 0);
+    expect(document.frames[0].duration).toBe(1);
+    document.undo();
+    expect(document.frames[0].duration).toBe(100);
   });
 });

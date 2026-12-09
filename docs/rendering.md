@@ -6,8 +6,9 @@
 
 Canvas 2D로 그린다(`src/editor/renderer.ts`).
 
-- 문서 픽셀(`PixelImage.data`, RGBA8 straight alpha)을 `ImageData`로 **복사 없이** 감싼다.
-- 스프라이트 크기의 숨은 캔버스에 `putImageData`로 올린다. 편집한 영역(`Document.takeDirty`)만 다시 올린다.
+- 지금 프레임의 보이는 레이어를 합성 버퍼(스프라이트 크기 `ImageData`)에 straight alpha로 합친다(`src/core/composite.ts`). 옮기는 중인 픽셀과 어니언 스킨(앞뒤 프레임, 불투명도 0.3, 아래에 비침)도 여기서 합친다.
+- 편집한 영역(`Document.takeDirty`)만 다시 합쳐 스프라이트 크기의 숨은 캔버스에 `putImageData`로 올린다. 프레임을 바꾸거나 떠 있는 픽셀을 옮기면 전체를 다시 합친다.
+- 선택 외곽선과 끄는 중인 선택 모양은 확대한 화면 위에 흰색·검은색 점선으로 그린다.
 - 화면 캔버스에 `imageSmoothingEnabled = false`로 확대해 그린다(`drawImage` 한 번). 확대해도 흐리지 않다(nearest).
 - 투명 배경 체크무늬는 스프라이트 크기의 캔버스를 미리 만들어 두고 같은 배율로 먼저 그린다. 칸은 캔버스 4픽셀이다. 1픽셀이면 격자선과 겹쳐 격자가 보이지 않는다.
 - 픽셀 격자는 배율 4 이상에서 보이는 범위에만 장치 픽셀 1개 두께의 사각형으로 그린다.
@@ -18,7 +19,7 @@ Canvas 2D로 그린다(`src/editor/renderer.ts`).
 
 ## 왜 이 방식인가
 
-- 편집 로직이 화면 쪽(TS)에 있어 픽셀 버퍼를 그대로 그릴 수 있다. 획마다 IPC나 복사가 없다.
+- 편집 로직이 화면 쪽(TS)에 있어 획마다 IPC가 없다. 레이어가 하나뿐일 때도 합성을 거치지만 바뀐 영역만 다시 합친다. 레이어가 아주 많아 느려지면 이 부분을 WebGL로 옮긴다.
 - Canvas 2D는 nearest 확대가 설정 한 줄이고 WebView2에서 GPU로 합성된다. WebGL은 셰이더·텍스처 관리 코드가 처음부터 많다.
 - 그리기는 이 모듈 하나에 모아 두었다. 아래 "다시 검토할 조건"이 오면 이 모듈만 WebGL로 바꾼다.
 - Canvas는 내부에 premultiplied alpha로 저장해 `getImageData`로 되읽으면 반투명 픽셀 값이 바뀔 수 있다. 그래서 캔버스는 보여 주기만 하고, 문서 원본은 `PixelImage.data`이며 PNG 인코딩·디코딩은 Rust에서 한다.

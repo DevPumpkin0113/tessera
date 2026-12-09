@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { TOOL_LABELS } from "../editor/editor";
+import { TOOL_LABELS } from "../editor/tools";
 import { useEditor } from "./useEditor";
 
 /** 측정값은 매 프레임 바뀌므로 상태 변경과 따로 이 간격으로 다시 읽는다. */
@@ -21,11 +21,22 @@ export function StatusBar() {
   const scale = window.devicePixelRatio.toFixed(2);
   return (
     <div className="status-bar">
-      {editor.document.width}×{editor.document.height} |{" "}
-      {TOOL_LABELS[editor.tool]} | cursor {cursor} | zoom {editor.viewport.zoom}
-      x (scale {scale}) | {s.fps.toFixed(0)} fps, worst{" "}
-      {s.worstIntervalMs.toFixed(1)} ms | paint {s.avgPaintMs.toFixed(2)} ms
-      avg, {s.worstPaintMs.toFixed(2)} ms worst
+      <span>
+        {editor.document.width}×{editor.document.height}
+      </span>
+      <span>{editor.document.layer.name}</span>
+      <span>
+        Frame {editor.document.activeFrame + 1}/{editor.document.frames.length}
+      </span>
+      <span>{TOOL_LABELS[editor.tool]}</span>
+      <span>{cursor}</span>
+      <span>
+        {editor.viewport.zoom * 100}% (scale {scale})
+      </span>
+      <span className="status-stats">
+        {s.fps.toFixed(0)} fps, worst {s.worstIntervalMs.toFixed(1)} ms · paint{" "}
+        {s.avgPaintMs.toFixed(2)} ms
+      </span>
     </div>
   );
 }

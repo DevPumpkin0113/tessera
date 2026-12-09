@@ -2,22 +2,46 @@
 
 import {
   BLACK,
+  clearPixels,
   colorsEqual,
+  compositeFrame,
+  compositePixel,
+  constrainLine,
+  constrainSquare,
+  copyPixels,
   Document,
-  fromRgbHex,
+  documentFromSprite,
+  ellipsePoints,
+  type FloatingPixels,
   isValidSize,
-  type PaintTool,
+  linePoints,
+  Mask,
+  type MaskMode,
   type PixelPos,
+  type PixelRect,
+  rectanglePoints,
   type Rgba,
+  sameColorRegion,
   samePos,
+  spriteFromDocument,
+  stampPixels,
   Stroke,
   WHITE,
 } from "../core";
-import { type Command, commandForKey, type KeyInput } from "./keys";
+import { type CommandId, COMMANDS, ZOOM_PRESETS } from "./commands";
+import { DEFAULT_BINDINGS, type KeyInput, Keymap } from "./keymap";
+import { Palette } from "./palette";
 import * as platform from "./platform";
-import { CanvasRenderer } from "./renderer";
+import { CanvasRenderer, type Overlay } from "./renderer";
 import { FrameStats } from "./stats";
-import { fillNoise, StressDriver } from "./stress";
+import { noiseImage, StressDriver } from "./stress";
+import { renderText, type TextStyle } from "./text";
+import {
+  isSelectionTool,
+  type ShapeToolId,
+  TOOL_IDS,
+  type ToolId,
+} from "./tools";
 import {
   type CanvasLayout,
   type Point,
@@ -25,29 +49,15 @@ import {
   Viewport,
 } from "./viewport";
 
-/** 임시 팔레트. 팔레트 편집은 이후 단계에서 한다. */
-export const PALETTE = [
-  0x000000, 0x1d2b53, 0x7e2553, 0x008751, 0xab5236, 0x5f574f, 0xc2c3c7,
-  0xfff1e8, 0xff004d, 0xffa300, 0xffec27, 0x00e436, 0x29adff, 0x83769c,
-  0xff77a8, 0xffccaa,
-].map(fromRgbHex);
-
 const DEFAULT_CANVAS_SIZE = 32;
 const DEFAULT_ZOOM = 16;
-const DEFAULT_FOREGROUND = BLACK;
-const DEFAULT_BACKGROUND = WHITE;
 /** `--bench`에서 자동 획을 그리며 재는 시간. */
 const BENCH_DURATION_MS = 5000;
+/** 어니언 스킨으로 앞뒤 프레임을 비쳐 그리는 불투명도. */
+const ONION_OPACITY = 0.3;
 const APP_TITLE = import.meta.env.DEV ? "tessera (dev)" : "tessera";
 
-export type EditorTool = PaintTool | "eyedropper";
 export type ColorSlot = "foreground" | "background";
-
-export const TOOL_LABELS: Record<EditorTool, string> = {
-  pencil: "Pencil",
-  eraser: "Eraser",
-  eyedropper: "Eyedropper",
-};
 
 /** `PointerEvent.button` 값. */
 export const MouseButton = { Left: 0, Middle: 1, Right: 2 } as const;
@@ -59,21 +69,73 @@ export interface PointerInput {
   readonly alt: boolean;
 }
 
+/** 도구 옵션 줄에서 바꾸는 값. */
+export interface ToolSettings {
+  /** 사각형·타원을 채워서 그린다. */
+  shapeFilled: boolean;
+  /** 채우기: 이어진 같은 색만(아니면 캔버스 전체의 같은 색). */
+  fillContiguous: boolean;
+  /** 자동 선택: 이어진 같은 색만. */
+  wandContiguous: boolean;
+  text: string;
+  textStyle: TextStyle;
+}
+
+/** 선택 영역을 옮기거나 붙여 넣는 중인 픽셀. 내려놓기 전까지 문서의 편집 묶음이 열려 있다. */
+interface Floating {
+  pixels: FloatingPixels;
+  /** 처음 위치의 선택 영역. */
+  readonly baseMask: Mask;
+  readonly originX: number;
+  readonly originY: number;
+  /** 놓기를 취소하면 돌아갈 선택 영역. */
+  readonly previousSelection: Mask | null;
+}
+
 /** 마우스를 누른 채 진행 중인 조작. */
 type Drag =
   | { kind: "paint"; stroke: Stroke; button: number }
   | { kind: "pick"; slot: ColorSlot; button: number }
-  | { kind: "pan"; last: Point; button: number };
+  | { kind: "pan"; last: Point; button: number }
+  | {
+      kind: "shape";
+      tool: ShapeToolId;
+      start: PixelPos;
+      color: Rgba;
+      button: number;
+    }
+  | {
+      kind: "selectRect";
+      start: PixelPos;
+      end: PixelPos;
+      mode: MaskMode;
+      button: number;
+    }
+  | { kind: "lasso"; points: PixelPos[]; mode: MaskMode; button: number }
+  | { kind: "move"; start: PixelPos; button: number };
 
 export class Editor {
   document: Document;
   /** 문서 파일 위치. 아직 저장하지 않았으면 `null`. */
   path: string | null = null;
   readonly viewport: Viewport;
-  tool: EditorTool = "pencil";
-  foreground: Rgba = DEFAULT_FOREGROUND;
-  background: Rgba = DEFAULT_BACKGROUND;
+  tool: ToolId = "pencil";
+  foreground: Rgba = BLACK;
+  background: Rgba = WHITE;
+  /** 색 선택기가 바꾸는 색. */
+  editingSlot: ColorSlot = "foreground";
+  readonly palette = new Palette();
+  readonly settings: ToolSettings = {
+    shapeFilled: false,
+    fillContiguous: true,
+    wandContiguous: true,
+    text: "Text",
+    textStyle: { font: "monospace", size: 12 },
+  };
+  keymap = new Keymap(DEFAULT_BINDINGS);
   showGrid = true;
+  onionSkin = false;
+  playing = false;
   hover: PixelPos | null = null;
   /** Space를 누르고 있으면 왼쪽 드래그가 화면 이동이 된다. */
   spaceHeld = false;
@@ -81,15 +143,20 @@ export class Editor {
   readonly stats = new FrameStats();
   stress: StressDriver | null = null;
 
+  private floating: Floating | null = null;
+  private clipboard: FloatingPixels | null = null;
   private drag: Drag | null = null;
   /** 마지막 획이 끝난 점. Shift+클릭 직선의 시작점이다. */
   private lastPoint: PixelPos | null = null;
   /** 파일 대화상자처럼 끝날 때까지 다른 파일 명령을 받지 않는 작업. */
   private busy = false;
+  /** 저장한 뒤 팔레트를 바꿨는지. */
+  private paletteChanged = false;
   private area: ViewArea | null = null;
   private context: CanvasRenderingContext2D | null = null;
   private readonly renderer = new CanvasRenderer();
   private frameRequested = false;
+  private playTimer: ReturnType<typeof setTimeout> | null = null;
   private benchStarted: number | null = null;
   private bench = false;
   private title = "";
@@ -98,14 +165,13 @@ export class Editor {
 
   constructor(options: platform.StartupOptions) {
     const size = options.canvasSize ?? DEFAULT_CANVAS_SIZE;
-    this.document = Document.blank(size, size);
+    this.document = options.noise
+      ? Document.fromImage(noiseImage(size, size, this.palette.colors))
+      : Document.blank(size, size);
     this.viewport = new Viewport(options.zoom ?? DEFAULT_ZOOM);
-    if (options.noise) {
-      fillNoise(this.document, PALETTE);
-    }
     if (options.bench) {
       this.bench = true;
-      this.stress = new StressDriver(PALETTE);
+      this.stress = new StressDriver(this.palette.colors);
     }
   }
 
@@ -125,6 +191,45 @@ export class Editor {
     this.updateTitle();
     this.requestFrame();
   }
+
+  // ---- 단축키 설정 ----
+
+  /** 사용자 단축키 파일을 읽어 기본값에 덮어쓴다. 문제가 있으면 오류 창으로 알린다. */
+  async loadKeymap(): Promise<void> {
+    let file: platform.KeymapFile;
+    try {
+      file = await platform.readKeymapFile();
+    } catch (error) {
+      await platform.showError("Could not read keymap", String(error));
+      return;
+    }
+    this.keymapPath = file.path;
+    if (file.contents === null) {
+      return;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(file.contents);
+    } catch (error) {
+      await platform.showError(
+        "Could not read keymap",
+        `${file.path}\n${error}`,
+      );
+      return;
+    }
+    const { keymap, problems } = Keymap.withOverrides(DEFAULT_BINDINGS, parsed);
+    this.keymap = keymap;
+    this.notify();
+    if (problems.length > 0) {
+      await platform.showError(
+        "Some keymap entries were skipped",
+        `${file.path}\n\n${problems.join("\n")}`,
+      );
+    }
+  }
+
+  /** 단축키 설정 파일 위치. 읽기 전이면 `null`. */
+  keymapPath: string | null = null;
 
   // ---- 캔버스 ----
 
@@ -172,13 +277,44 @@ export class Editor {
       context,
       this.document,
       this.currentLayout(),
-      this.showGrid,
+      {
+        showGrid: this.showGrid,
+        onionOpacity: this.onionSkin && !this.playing ? ONION_OPACITY : 0,
+        floating: this.floating?.pixels ?? null,
+        selection: this.selectionOverlay(),
+        overlay: this.dragOverlay(),
+      },
     );
     this.stats.record(started, performance.now(), work);
     if (this.stress) {
       this.advanceBench(started);
       this.requestFrame();
     }
+  }
+
+  private selectionOverlay(): { mask: Mask; dx: number; dy: number } | null {
+    const floating = this.floating;
+    if (floating) {
+      return {
+        mask: floating.baseMask,
+        dx: floating.pixels.x - floating.originX,
+        dy: floating.pixels.y - floating.originY,
+      };
+    }
+    return this.document.selection
+      ? { mask: this.document.selection, dx: 0, dy: 0 }
+      : null;
+  }
+
+  private dragOverlay(): Overlay | null {
+    const drag = this.drag;
+    if (drag?.kind === "selectRect") {
+      return { kind: "rect", rect: rectBetween(drag.start, drag.end) };
+    }
+    if (drag?.kind === "lasso") {
+      return { kind: "path", points: drag.points };
+    }
+    return null;
   }
 
   private advanceBench(now: number): void {
@@ -204,7 +340,8 @@ export class Editor {
     if (this.stress) {
       this.stopStress();
     } else {
-      this.stress = new StressDriver(PALETTE);
+      this.prepareEdit();
+      this.stress = new StressDriver(this.palette.colors);
       this.stats.reset();
     }
     this.notify();
@@ -215,7 +352,7 @@ export class Editor {
     this.stress = null;
   }
 
-  // ---- 색과 도구 ----
+  // ---- 색 ----
 
   color(slot: ColorSlot): Rgba {
     return slot === "foreground" ? this.foreground : this.background;
@@ -230,8 +367,56 @@ export class Editor {
     this.notify();
   }
 
-  setTool(tool: EditorTool): void {
+  setEditingSlot(slot: ColorSlot): void {
+    this.editingSlot = slot;
+    this.notify();
+  }
+
+  swapColors(): void {
+    [this.foreground, this.background] = [this.background, this.foreground];
+    this.notify();
+  }
+
+  /** 팔레트 칸을 눌렀다. 그 칸을 고르고 색을 가져온다. */
+  pickPaletteColor(index: number, slot: ColorSlot): void {
+    const color = this.palette.colors[index];
+    if (!color) {
+      return;
+    }
+    this.palette.select(index);
+    this.setColor(slot, color);
+  }
+
+  addColorToPalette(): void {
+    this.paletteChanged ||= this.palette.add(this.color(this.editingSlot));
+    this.notify();
+  }
+
+  removePaletteColor(): void {
+    this.paletteChanged ||= this.palette.selected !== null;
+    this.palette.removeSelected();
+    this.notify();
+  }
+
+  /** 고른 팔레트 칸을 지금 색으로 바꾼다. */
+  replacePaletteColor(): void {
+    this.paletteChanged ||= this.palette.selected !== null;
+    this.palette.replaceSelected(this.color(this.editingSlot));
+    this.notify();
+  }
+
+  // ---- 도구 ----
+
+  setTool(tool: ToolId): void {
+    if (!isSelectionTool(tool)) {
+      this.commitFloating();
+    }
     this.tool = tool;
+    this.notify();
+  }
+
+  updateSettings(change: Partial<ToolSettings>): void {
+    Object.assign(this.settings, change);
     this.notify();
   }
 
@@ -240,11 +425,23 @@ export class Editor {
     this.notify();
   }
 
+  toggleOnionSkin(): void {
+    this.onionSkin = !this.onionSkin;
+    this.document.markAllDirty();
+    this.notify();
+  }
+
   // ---- 확대·이동 ----
 
   zoomAtCenter(steps: number): void {
     const layout = this.currentLayout();
     this.viewport.stepZoom(steps, layout.center(), layout);
+    this.notify();
+  }
+
+  zoomTo(zoom: number): void {
+    const layout = this.currentLayout();
+    this.viewport.setZoom(zoom, layout.center(), layout);
     this.notify();
   }
 
@@ -267,15 +464,337 @@ export class Editor {
   // ---- 실행 취소 ----
 
   undo(): void {
+    this.prepareEdit();
     if (this.document.undo()) {
       this.notify();
     }
   }
 
   redo(): void {
+    this.prepareEdit();
     if (this.document.redo()) {
       this.notify();
     }
+  }
+
+  get canUndo(): boolean {
+    return this.floating !== null || this.document.canUndo();
+  }
+
+  get canRedo(): boolean {
+    return this.floating === null && this.document.canRedo();
+  }
+
+  // ---- 선택 영역·클립보드 ----
+
+  get hasSelection(): boolean {
+    return this.floating !== null || this.document.selection !== null;
+  }
+
+  get hasFloating(): boolean {
+    return this.floating !== null;
+  }
+
+  selectAll(): void {
+    this.prepareEdit();
+    this.document.selection = Mask.rect(
+      this.document.width,
+      this.document.height,
+      {
+        x: 0,
+        y: 0,
+        width: this.document.width,
+        height: this.document.height,
+      },
+    );
+    this.notify();
+  }
+
+  deselect(): void {
+    this.prepareEdit();
+    this.document.selection = null;
+    this.notify();
+  }
+
+  copy(): void {
+    if (this.floating) {
+      this.clipboard = {
+        ...this.floating.pixels,
+        image: this.floating.pixels.image.clone(),
+      };
+      return;
+    }
+    this.clipboard =
+      copyPixels(this.document, this.selectionOrAll()) ?? this.clipboard;
+  }
+
+  cut(): void {
+    this.copy();
+    this.deleteSelection();
+  }
+
+  /** 클립보드 그림을 원래 자리에 떠 있는 픽셀로 붙여 넣는다. 사각형 선택 도구로 바꿔 바로 옮길 수 있게 한다. */
+  paste(): void {
+    const clipboard = this.clipboard;
+    if (!clipboard) {
+      return;
+    }
+    this.prepareEdit();
+    this.startFloating({ ...clipboard, image: clipboard.image.clone() });
+    this.tool = "select";
+    this.notify();
+  }
+
+  /** 선택 영역(없으면 셀 전체)을 지운다. 떠 있는 픽셀은 버린다. */
+  deleteSelection(): void {
+    if (this.floating) {
+      // 옮기던 픽셀은 원래 자리에서 이미 지웠으므로 묶음을 닫기만 하면 버려진다.
+      this.document.selection = null;
+      this.floating = null;
+      this.document.endEdit();
+      this.document.markAllDirty();
+      this.notify();
+      return;
+    }
+    this.prepareEdit();
+    this.document.beginEdit();
+    clearPixels(this.document, this.selectionOrAll());
+    this.document.endEdit();
+    this.notify();
+  }
+
+  /** 떠 있는 픽셀을 지금 자리에 내려놓는다. */
+  commitFloating(): void {
+    const floating = this.floating;
+    if (!floating) {
+      return;
+    }
+    this.floating = null;
+    stampPixels(this.document, floating.pixels);
+    this.document.endEdit();
+    this.document.selection = floating.baseMask.translated(
+      floating.pixels.x - floating.originX,
+      floating.pixels.y - floating.originY,
+    );
+    this.document.markAllDirty();
+    this.notify();
+  }
+
+  /** 떠 있는 픽셀을 버리고 원래대로 돌린다. */
+  cancelFloating(): void {
+    const floating = this.floating;
+    if (!floating) {
+      return;
+    }
+    this.floating = null;
+    this.document.revertPending();
+    this.document.endEdit();
+    this.document.selection = floating.previousSelection;
+    this.document.markAllDirty();
+    this.notify();
+  }
+
+  private selectionOrAll(): Mask {
+    return (
+      this.document.selection ??
+      Mask.rect(this.document.width, this.document.height, {
+        x: 0,
+        y: 0,
+        width: this.document.width,
+        height: this.document.height,
+      })
+    );
+  }
+
+  /** 선택 영역의 픽셀을 떼어 내 떠 있게 한다. 옮길 것이 없으면 `false`. */
+  private liftSelection(): boolean {
+    const selection = this.document.selection;
+    if (!selection) {
+      return false;
+    }
+    const pixels = copyPixels(this.document, selection);
+    if (!pixels) {
+      return false;
+    }
+    this.document.beginEdit();
+    clearPixels(this.document, selection);
+    this.floating = {
+      pixels,
+      baseMask: selection,
+      originX: pixels.x,
+      originY: pixels.y,
+      previousSelection: selection,
+    };
+    return true;
+  }
+
+  /** 붙여 넣기·텍스트처럼 새 픽셀을 떠 있게 한다. */
+  private startFloating(pixels: FloatingPixels): void {
+    const previousSelection = this.document.selection;
+    const baseMask = Mask.rect(this.document.width, this.document.height, {
+      x: pixels.x,
+      y: pixels.y,
+      width: pixels.image.width,
+      height: pixels.image.height,
+    });
+    this.document.beginEdit();
+    this.document.selection = baseMask;
+    this.floating = {
+      pixels,
+      baseMask,
+      originX: pixels.x,
+      originY: pixels.y,
+      previousSelection,
+    };
+    this.document.markAllDirty();
+  }
+
+  private moveFloating(dx: number, dy: number): void {
+    const floating = this.floating;
+    if (!floating) {
+      return;
+    }
+    floating.pixels = {
+      ...floating.pixels,
+      x: floating.originX + dx,
+      y: floating.originY + dy,
+    };
+    this.document.markAllDirty();
+  }
+
+  private isInsideSelection(pos: PixelPos): boolean {
+    const floating = this.floating;
+    if (floating) {
+      return floating.baseMask.has(
+        pos.x - (floating.pixels.x - floating.originX),
+        pos.y - (floating.pixels.y - floating.originY),
+      );
+    }
+    return this.document.selection?.has(pos.x, pos.y) ?? false;
+  }
+
+  // ---- 레이어 ----
+
+  selectLayer(index: number): void {
+    this.prepareEdit();
+    this.document.selectLayer(index);
+    this.notify();
+  }
+
+  addLayer(): void {
+    this.prepareEdit();
+    this.document.addLayer();
+    this.notify();
+  }
+
+  duplicateLayer(): void {
+    this.prepareEdit();
+    this.document.duplicateLayer();
+    this.notify();
+  }
+
+  deleteLayer(): void {
+    this.prepareEdit();
+    this.document.deleteLayer();
+    this.notify();
+  }
+
+  moveLayer(delta: number): void {
+    this.prepareEdit();
+    this.document.moveLayer(delta);
+    this.notify();
+  }
+
+  renameLayer(index: number, name: string): void {
+    this.prepareEdit();
+    this.document.renameLayer(index, name);
+    this.notify();
+  }
+
+  setLayerVisible(index: number, visible: boolean): void {
+    this.document.setLayerVisible(index, visible);
+    this.notify();
+  }
+
+  // ---- 프레임 ----
+
+  selectFrame(index: number): void {
+    this.prepareEdit();
+    this.document.selectFrame(index);
+    this.notify();
+  }
+
+  addFrame(): void {
+    this.prepareEdit();
+    this.document.addFrame();
+    this.notify();
+  }
+
+  duplicateFrame(): void {
+    this.prepareEdit();
+    this.document.duplicateFrame();
+    this.notify();
+  }
+
+  deleteFrame(): void {
+    this.prepareEdit();
+    this.document.deleteFrame();
+    this.notify();
+  }
+
+  setFrameDuration(index: number, duration: number): void {
+    this.prepareEdit();
+    this.document.setFrameDuration(index, duration);
+    this.notify();
+  }
+
+  /** 재생과 멈춤을 바꾼다. 프레임이 하나면 재생하지 않는다. */
+  togglePlay(): void {
+    if (this.playing) {
+      this.stopPlayback();
+      return;
+    }
+    if (this.document.frames.length < 2) {
+      return;
+    }
+    this.prepareEdit();
+    this.playing = true;
+    this.scheduleNextFrame();
+    this.document.markAllDirty();
+    this.notify();
+  }
+
+  private scheduleNextFrame(): void {
+    const duration = this.document.frames[this.document.activeFrame].duration;
+    this.playTimer = setTimeout(() => {
+      if (!this.playing) {
+        return;
+      }
+      const next =
+        (this.document.activeFrame + 1) % this.document.frames.length;
+      this.document.selectFrame(next);
+      this.notify();
+      this.scheduleNextFrame();
+    }, duration);
+  }
+
+  private stopPlayback(): void {
+    if (!this.playing) {
+      return;
+    }
+    this.playing = false;
+    if (this.playTimer !== null) {
+      clearTimeout(this.playTimer);
+      this.playTimer = null;
+    }
+    this.document.markAllDirty();
+    this.notify();
+  }
+
+  /** 문서를 바꾸는 조작 전에 부른다. 재생을 멈추고 떠 있는 픽셀을 내려놓는다. */
+  private prepareEdit(): void {
+    this.stopPlayback();
+    this.commitFloating();
   }
 
   // ---- 마우스 ----
@@ -284,38 +803,109 @@ export class Editor {
     if (this.drag) {
       return;
     }
+    this.stopPlayback();
     const layout = this.currentLayout();
     const pos = layout.pixelAt(input.point);
     const { button } = input;
-
-    if (
+    const panning =
       button === MouseButton.Middle ||
-      (button === MouseButton.Left && this.spaceHeld)
-    ) {
+      (button === MouseButton.Left && (this.spaceHeld || this.tool === "hand"));
+    if (panning) {
       this.drag = { kind: "pan", last: input.point, button };
     } else if (button === MouseButton.Left || button === MouseButton.Right) {
-      const slot: ColorSlot =
-        button === MouseButton.Left ? "foreground" : "background";
-      // Aseprite처럼 Alt를 누르고 있는 동안은 스포이트.
-      if (this.tool === "eyedropper" || input.alt) {
-        this.pick(pos, slot);
-        this.drag = { kind: "pick", slot, button };
-      } else {
-        const color = this.color(slot);
-        const from = input.shift ? this.lastPoint : null;
-        const stroke = from
-          ? Stroke.beginLine(this.document, this.tool, color, from, pos)
-          : Stroke.begin(this.document, this.tool, color, pos);
-        this.drag = { kind: "paint", stroke, button };
-      }
-    } else {
-      return;
+      this.drag = this.startToolDrag(pos, input);
     }
     this.notify();
   }
 
+  private startToolDrag(pos: PixelPos, input: PointerInput): Drag | null {
+    const { button } = input;
+    const slot: ColorSlot =
+      button === MouseButton.Left ? "foreground" : "background";
+    const tool = this.tool;
+
+    if (isSelectionTool(tool)) {
+      return this.startSelectionDrag(tool, pos, input);
+    }
+    this.commitFloating();
+    // 그리는 도구에서 Alt를 누르고 있는 동안은 스포이트.
+    if (tool === "eyedropper" || input.alt) {
+      this.pick(pos, slot);
+      return { kind: "pick", slot, button };
+    }
+    const color = this.color(slot);
+    switch (tool) {
+      case "pencil":
+      case "eraser": {
+        const from = input.shift ? this.lastPoint : null;
+        const stroke = from
+          ? Stroke.beginLine(this.document, tool, color, from, pos)
+          : Stroke.begin(this.document, tool, color, pos);
+        return { kind: "paint", stroke, button };
+      }
+      case "fill":
+        this.fill(pos, color);
+        return null;
+      case "text":
+        this.placeText(pos, color);
+        return null;
+      case "line":
+      case "rectangle":
+      case "ellipse":
+        this.document.beginEdit();
+        this.drawShape(tool, pos, pos, color, input.shift);
+        return { kind: "shape", tool, start: pos, color, button };
+      case "hand":
+        return null;
+    }
+  }
+
+  private startSelectionDrag(
+    tool: "select" | "lasso" | "magicWand",
+    pos: PixelPos,
+    input: PointerInput,
+  ): Drag | null {
+    const { button } = input;
+    const mode: MaskMode = input.shift
+      ? "add"
+      : input.alt
+        ? "subtract"
+        : "replace";
+    // 선택 영역 안을 끌면 픽셀을 옮긴다.
+    if (
+      button === MouseButton.Left &&
+      mode === "replace" &&
+      this.isInsideSelection(pos)
+    ) {
+      if (this.floating || this.liftSelection()) {
+        return { kind: "move", start: pos, button };
+      }
+    }
+    this.commitFloating();
+    if (button !== MouseButton.Left) {
+      return null;
+    }
+    switch (tool) {
+      case "select":
+        return { kind: "selectRect", start: pos, end: pos, mode, button };
+      case "lasso":
+        return { kind: "lasso", points: [pos], mode, button };
+      case "magicWand": {
+        const region = sameColorRegion(
+          this.document.activeCel(),
+          this.document.width,
+          this.document.height,
+          pos,
+          this.settings.wandContiguous,
+        );
+        this.applySelection(region, mode);
+        return null;
+      }
+    }
+  }
+
   /** `buttons`는 `PointerEvent.buttons`(누르고 있는 버튼들의 비트). */
-  pointerMove(point: Point, buttons: number): void {
+  pointerMove(point: Point, buttons: number, shift: boolean): void {
     const layout = this.currentLayout();
     const pos = layout.pixelAt(point);
     const drag = this.drag;
@@ -324,25 +914,57 @@ export class Editor {
     if (drag && (buttons & buttonBit(drag.button)) === 0) {
       this.finishDrag();
       this.notify();
-    } else if (drag?.kind === "pan") {
-      this.viewport.panBy(
-        point.x - drag.last.x,
-        point.y - drag.last.y,
-        layout.area.scale,
-      );
-      drag.last = point;
-      this.notify();
-    } else if (drag?.kind === "paint") {
-      drag.stroke.moveTo(pos);
-      this.requestFrame();
-    } else if (drag?.kind === "pick") {
-      this.pick(pos, drag.slot);
+    } else if (drag) {
+      this.continueDrag(drag, point, pos, shift, layout);
     }
 
-    const hover = this.document.image.contains(pos) ? pos : null;
+    const hover = this.document.contains(pos) ? pos : null;
     if (!sameHover(hover, this.hover)) {
       this.hover = hover;
       this.notify();
+    }
+  }
+
+  private continueDrag(
+    drag: Drag,
+    point: Point,
+    pos: PixelPos,
+    shift: boolean,
+    layout: CanvasLayout,
+  ): void {
+    switch (drag.kind) {
+      case "pan":
+        this.viewport.panBy(
+          point.x - drag.last.x,
+          point.y - drag.last.y,
+          layout.area.scale,
+        );
+        drag.last = point;
+        return this.notify();
+      case "paint":
+        drag.stroke.moveTo(pos);
+        return this.requestFrame();
+      case "pick":
+        return this.pick(pos, drag.slot);
+      case "shape":
+        this.document.revertPending();
+        this.drawShape(drag.tool, drag.start, pos, drag.color, shift);
+        return this.requestFrame();
+      case "selectRect":
+        if (!samePos(drag.end, pos)) {
+          drag.end = pos;
+          this.requestFrame();
+        }
+        return;
+      case "lasso":
+        if (!samePos(drag.points.at(-1)!, pos)) {
+          drag.points.push(pos);
+          this.requestFrame();
+        }
+        return;
+      case "move":
+        this.moveFloating(pos.x - drag.start.x, pos.y - drag.start.y);
+        return this.notify();
     }
   }
 
@@ -360,19 +982,142 @@ export class Editor {
     }
   }
 
-  /** 진행 중인 조작을 끝낸다. 획이면 실행 취소 기록에 남긴다. */
+  /** 진행 중인 조작을 끝낸다. 그리기면 실행 취소 기록에 남긴다. */
   private finishDrag(): void {
     const drag = this.drag;
     this.drag = null;
-    if (drag?.kind === "paint") {
-      this.lastPoint = drag.stroke.last;
-      drag.stroke.finish();
+    switch (drag?.kind) {
+      case "paint":
+        this.lastPoint = drag.stroke.last;
+        drag.stroke.finish();
+        return;
+      case "shape":
+        this.document.endEdit();
+        return;
+      case "selectRect":
+        // 끌지 않고 누르기만 했으면 선택을 푼다.
+        if (samePos(drag.start, drag.end) && drag.mode === "replace") {
+          this.document.selection = null;
+        } else {
+          this.applySelection(
+            Mask.rect(
+              this.document.width,
+              this.document.height,
+              rectBetween(drag.start, drag.end),
+            ),
+            drag.mode,
+          );
+        }
+        return;
+      case "lasso":
+        if (drag.points.length < 2 && drag.mode === "replace") {
+          this.document.selection = null;
+        } else {
+          this.applySelection(
+            Mask.polygon(
+              this.document.width,
+              this.document.height,
+              drag.points,
+            ),
+            drag.mode,
+          );
+        }
+        return;
     }
   }
 
-  /** 캔버스 픽셀의 색을 집는다. 투명한 픽셀은 건너뛴다. */
+  /** 진행 중인 마우스 조작을 취소한다. 그리던 것은 되돌린다. */
+  private cancelDrag(): boolean {
+    const drag = this.drag;
+    if (!drag) {
+      return false;
+    }
+    this.drag = null;
+    if (drag.kind === "paint" || drag.kind === "shape") {
+      this.document.revertPending();
+      this.document.endEdit();
+    }
+    return true;
+  }
+
+  private applySelection(mask: Mask, mode: MaskMode): void {
+    const current = this.document.selection;
+    const combined = current
+      ? current.combine(mask, mode)
+      : mode === "subtract"
+        ? null
+        : mask;
+    this.document.selection = combined && !combined.isEmpty() ? combined : null;
+  }
+
+  private drawShape(
+    tool: ShapeToolId,
+    start: PixelPos,
+    end: PixelPos,
+    color: Rgba,
+    constrain: boolean,
+  ): void {
+    const filled = this.settings.shapeFilled;
+    const points =
+      tool === "line"
+        ? linePoints(start, constrain ? constrainLine(start, end) : end)
+        : (tool === "rectangle" ? rectanglePoints : ellipsePoints)(
+            start,
+            constrain ? constrainSquare(start, end) : end,
+            filled,
+          );
+    for (const point of points) {
+      this.document.setPixel(point, color);
+    }
+  }
+
+  private fill(pos: PixelPos, color: Rgba): void {
+    if (!this.document.contains(pos)) {
+      return;
+    }
+    const region = sameColorRegion(
+      this.document.activeCel(),
+      this.document.width,
+      this.document.height,
+      pos,
+      this.settings.fillContiguous,
+    );
+    const bounds = region.bounds();
+    if (!bounds) {
+      return;
+    }
+    this.document.beginEdit();
+    for (let y = bounds.y; y < bounds.y + bounds.height; y++) {
+      for (let x = bounds.x; x < bounds.x + bounds.width; x++) {
+        if (region.has(x, y)) {
+          this.document.setPixel({ x, y }, color);
+        }
+      }
+    }
+    this.document.endEdit();
+  }
+
+  /** 글자를 그림으로 만들어 누른 자리에 떠 있게 놓는다. 끌어서 옮긴 뒤 Enter로 내려놓는다. */
+  private placeText(pos: PixelPos, color: Rgba): void {
+    const image = renderText(
+      this.settings.text,
+      this.settings.textStyle,
+      color,
+    );
+    if (!image) {
+      return;
+    }
+    this.startFloating({ image, x: pos.x, y: pos.y });
+    this.tool = "select";
+  }
+
+  /** 화면에 보이는 색을 집는다. 투명한 픽셀은 건너뛴다. */
   private pick(pos: PixelPos, slot: ColorSlot): void {
-    const picked = this.document.image.get(pos);
+    const picked = compositePixel(
+      this.document,
+      this.document.activeFrame,
+      pos,
+    );
     if (picked && picked.a > 0 && !colorsEqual(picked, this.color(slot))) {
       this.setColor(slot, picked);
     }
@@ -382,15 +1127,11 @@ export class Editor {
     return this.drag?.kind === "pan";
   }
 
-  get canUndo(): boolean {
-    return this.document.canUndo();
+  get moving(): boolean {
+    return this.drag?.kind === "move";
   }
 
-  get canRedo(): boolean {
-    return this.document.canRedo();
-  }
-
-  // ---- 키보드 ----
+  // ---- 키보드·명령 ----
 
   /** 처리했으면 `true`. 호출한 쪽이 브라우저 기본 동작을 막는다. */
   keyDown(key: KeyInput): boolean {
@@ -401,7 +1142,7 @@ export class Editor {
       }
       return true;
     }
-    const command = commandForKey(key);
+    const command = this.keymap.commandFor(key);
     if (!command) {
       return false;
     }
@@ -416,39 +1157,133 @@ export class Editor {
     }
   }
 
-  run(command: Command): void {
-    switch (command.kind) {
-      case "undo":
-        return this.undo();
-      case "redo":
-        return this.redo();
-      case "zoomStep":
-        return this.zoomAtCenter(command.steps);
-      case "zoomTo": {
-        const layout = this.currentLayout();
-        this.viewport.setZoom(command.zoom, layout.center(), layout);
-        return this.notify();
-      }
-      case "fit":
-        return this.fitToArea();
-      case "toggleGrid":
-        return this.toggleGrid();
-      case "tool":
-        return this.setTool(command.tool);
+  /** 메뉴에 보일 상태. 켜고 끄는 명령은 `checked`, 지금 할 수 없는 명령은 `enabled: false`. */
+  commandState(id: CommandId): { checked?: boolean; enabled: boolean } {
+    const document = this.document;
+    switch (id) {
+      case "edit.undo":
+        return { enabled: this.canUndo };
+      case "edit.redo":
+        return { enabled: this.canRedo };
+      case "edit.paste":
+        return { enabled: this.clipboard !== null };
+      case "edit.deselect":
+        return { enabled: this.hasSelection };
+      case "edit.apply":
+      case "edit.cancel":
+        return { enabled: this.hasFloating };
+      case "view.grid":
+        return { checked: this.showGrid, enabled: true };
+      case "view.onionSkin":
+        return { checked: this.onionSkin, enabled: true };
+      case "view.stress":
+        return { checked: this.stress !== null, enabled: true };
+      case "frame.play":
+        return { checked: this.playing, enabled: document.frames.length > 1 };
+      case "layer.delete":
+        return { enabled: document.layers.length > 1 };
+      case "layer.moveUp":
+      case "layer.next":
+        return { enabled: document.activeLayer < document.layers.length - 1 };
+      case "layer.moveDown":
+      case "layer.previous":
+        return { enabled: document.activeLayer > 0 };
+      case "frame.delete":
+        return { enabled: document.frames.length > 1 };
+      case "color.addToPalette":
+        return { enabled: true };
     }
-    // 파일 명령은 획 도중이나 다른 파일 작업 중에는 받지 않는다.
-    if (this.drag || this.busy) {
+    if (id.startsWith("tool.")) {
+      return { checked: this.tool === id.slice("tool.".length), enabled: true };
+    }
+    return { enabled: true };
+  }
+
+  run(id: CommandId): void {
+    if (id.startsWith("tool.")) {
+      const tool = id.slice("tool.".length) as ToolId;
+      if (TOOL_IDS.includes(tool)) {
+        this.setTool(tool);
+      }
       return;
     }
-    switch (command.kind) {
-      case "newSprite":
-        return this.openNewSprite();
-      case "open":
-        return void this.open();
-      case "save":
-        return void this.save(false);
-      case "saveAs":
-        return void this.save(true);
+    const zoom = ZOOM_PRESETS.find((z) => id === `view.zoom${z}`);
+    if (zoom) {
+      return this.zoomTo(zoom);
+    }
+    // 파일 명령은 획 도중이나 다른 파일 작업 중에는 받지 않는다.
+    if (id.startsWith("file.") && (this.drag || this.busy)) {
+      return;
+    }
+    // 마우스로 그리는 도중에는 문서를 바꾸는 다른 명령을 받지 않는다.
+    if (
+      this.drag &&
+      !id.startsWith("view.") &&
+      id !== "edit.cancel" &&
+      !id.startsWith("color.")
+    ) {
+      return;
+    }
+    const handlers: Partial<Record<CommandId, () => void>> = {
+      "file.new": () => this.openNewSprite(),
+      "file.open": () => void this.open(),
+      "file.save": () => void this.save(false),
+      "file.saveAs": () => void this.save(true),
+      "file.exportPng": () => void this.exportPng(),
+      "file.exit": () => void platform.controlWindow("close"),
+      "edit.undo": () => this.undo(),
+      "edit.redo": () => this.redo(),
+      "edit.cut": () => this.cut(),
+      "edit.copy": () => this.copy(),
+      "edit.paste": () => this.paste(),
+      "edit.delete": () => this.deleteSelection(),
+      "edit.selectAll": () => this.selectAll(),
+      "edit.deselect": () => this.deselect(),
+      "edit.apply": () => this.commitFloating(),
+      "edit.cancel": () => {
+        if (this.cancelDrag()) this.notify();
+        else if (this.floating) this.cancelFloating();
+        else this.stopPlayback();
+      },
+      "view.grid": () => this.toggleGrid(),
+      "view.onionSkin": () => this.toggleOnionSkin(),
+      "view.zoomIn": () => this.zoomAtCenter(1),
+      "view.zoomOut": () => this.zoomAtCenter(-1),
+      "view.fit": () => this.fitToArea(),
+      "view.stress": () => this.toggleStress(),
+      "color.swap": () => this.swapColors(),
+      "color.addToPalette": () => this.addColorToPalette(),
+      "layer.new": () => this.addLayer(),
+      "layer.duplicate": () => this.duplicateLayer(),
+      "layer.delete": () => this.deleteLayer(),
+      "layer.moveUp": () => this.moveLayer(1),
+      "layer.moveDown": () => this.moveLayer(-1),
+      "layer.toggleVisible": () =>
+        this.setLayerVisible(
+          this.document.activeLayer,
+          !this.document.layer.visible,
+        ),
+      "layer.previous": () => this.selectLayer(this.document.activeLayer - 1),
+      "layer.next": () => this.selectLayer(this.document.activeLayer + 1),
+      "frame.new": () => this.addFrame(),
+      "frame.duplicate": () => this.duplicateFrame(),
+      "frame.delete": () => this.deleteFrame(),
+      "frame.previous": () =>
+        this.selectFrame(
+          (this.document.activeFrame - 1 + this.document.frames.length) %
+            this.document.frames.length,
+        ),
+      "frame.next": () =>
+        this.selectFrame(
+          (this.document.activeFrame + 1) % this.document.frames.length,
+        ),
+      "frame.play": () => this.togglePlay(),
+    };
+    const handler = handlers[id];
+    if (handler) {
+      handler();
+    } else {
+      console.warn(`No handler for command ${id} (${COMMANDS[id].label})`);
     }
   }
 
@@ -458,8 +1293,9 @@ export class Editor {
     return this.path ? platform.fileName(this.path) : "Untitled";
   }
 
+  /** 문서나 팔레트를 저장한 뒤 바꿨는지. 팔레트 편집은 실행 취소 기록에 없어 따로 센다. */
   get modified(): boolean {
-    return this.document.isModified();
+    return this.document.isModified() || this.paletteChanged;
   }
 
   openNewSprite(): void {
@@ -495,11 +1331,29 @@ export class Editor {
       if (!path) {
         return;
       }
+      let warnings: string[] = [];
       try {
-        const image = await platform.loadImage(path);
-        this.replaceDocument(new Document(image), path);
+        if (platform.isSpritePath(path)) {
+          const loaded = await platform.loadSprite(path);
+          this.replaceDocument(documentFromSprite(loaded.sprite), path);
+          if (loaded.sprite.palette.length > 0) {
+            this.palette.replaceAll(loaded.sprite.palette);
+          }
+          warnings = loaded.warnings;
+        } else {
+          const image = await platform.loadImage(path);
+          this.replaceDocument(Document.fromImage(image), path);
+        }
       } catch (error) {
         await platform.showError("Could not open", `${path}\n${error}`);
+        return;
+      }
+      this.notify();
+      if (warnings.length > 0) {
+        await platform.showInfo(
+          "Some features were not kept",
+          `${platform.fileName(path)} uses features tessera does not have yet. Saving over it will remove them.\n\n${warnings.join("\n")}`,
+        );
       }
     });
   }
@@ -517,7 +1371,13 @@ export class Editor {
     return this.withBusy(() => this.confirmDiscard());
   }
 
+  /**
+   * 저장한다. 경로가 .aseprite면 레이어·프레임·팔레트를 모두 저장하고,
+   * PNG면 지금 프레임을 합쳐 저장한다(레이어·프레임이 여럿이면 먼저 묻는다).
+   */
   private async saveNow(askPath: boolean): Promise<boolean> {
+    this.prepareEdit();
+    const document = this.document;
     const path =
       !askPath && this.path
         ? this.path
@@ -525,20 +1385,57 @@ export class Editor {
     if (!path) {
       return false;
     }
+    const sprite = platform.isSpritePath(path);
+    const flattened = document.layers.length > 1 || document.frames.length > 1;
+    if (!sprite && flattened && !(await platform.confirmFlattenedPng())) {
+      return false;
+    }
     try {
-      await platform.savePng(path, this.document.image);
+      if (sprite) {
+        await platform.saveSprite(
+          path,
+          spriteFromDocument(document, this.palette.colors),
+        );
+      } else {
+        await platform.savePng(
+          path,
+          compositeFrame(document, document.activeFrame),
+        );
+      }
     } catch (error) {
       await platform.showError("Could not save", `${path}\n${error}`);
       return false;
     }
-    this.document.markSaved();
+    document.markSaved();
+    this.paletteChanged = false;
     this.path = path;
     this.notify();
     return true;
   }
 
+  /** 지금 프레임의 보이는 레이어를 합쳐 PNG로 내보낸다. 문서 경로와 저장 상태는 그대로 둔다. */
+  exportPng(): Promise<void> {
+    return this.withBusy(async () => {
+      this.prepareEdit();
+      const path = await platform.chooseExportPath(this.path);
+      if (!path) {
+        return;
+      }
+      const document = this.document;
+      try {
+        await platform.savePng(
+          path,
+          compositeFrame(document, document.activeFrame),
+        );
+      } catch (error) {
+        await platform.showError("Could not export", `${path}\n${error}`);
+      }
+    });
+  }
+
   /** 저장하지 않은 변경이 있으면 저장할지 묻는다. 계속해도 되면 `true`. */
   private async confirmDiscard(): Promise<boolean> {
+    this.prepareEdit();
     if (!this.document.isModified()) {
       return true;
     }
@@ -564,11 +1461,14 @@ export class Editor {
   /** 문서를 통째로 바꾼다. 새로 만들기와 열기가 쓴다. */
   private replaceDocument(document: Document, path: string | null): void {
     this.stopStress();
+    this.stopPlayback();
     this.drag = null;
+    this.floating = null;
     this.lastPoint = null;
     this.hover = null;
     this.document = document;
     this.path = path;
+    this.paletteChanged = false;
     this.stats.reset();
     this.fitToArea();
     this.notify();
@@ -581,6 +1481,18 @@ export class Editor {
       void platform.setWindowTitle(title);
     }
   }
+}
+
+/** 두 모서리 픽셀(포함)을 잇는 사각형. */
+function rectBetween(a: PixelPos, b: PixelPos): PixelRect {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return {
+    x,
+    y,
+    width: Math.abs(a.x - b.x) + 1,
+    height: Math.abs(a.y - b.y) + 1,
+  };
 }
 
 function buttonBit(button: number): number {

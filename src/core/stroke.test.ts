@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { BLACK, TRANSPARENT } from "./color";
 import { Document } from "./document";
-import { line, Stroke } from "./stroke";
+import { line } from "./geometry";
+import { Stroke } from "./stroke";
 
 describe("line", () => {
   it("includes both ends without gaps", () => {
@@ -23,7 +24,7 @@ describe("line", () => {
 describe("Stroke", () => {
   const row = (document: Document, y: number, from: number, to: number) =>
     Array.from({ length: to - from + 1 }, (_, i) =>
-      document.image.get({ x: from + i, y }),
+      document.activeCel()?.get({ x: from + i, y }),
     );
 
   it("fills gaps between events", () => {
@@ -36,9 +37,9 @@ describe("Stroke", () => {
 
   it("clears pixels with the eraser", () => {
     const document = Document.blank(4, 4);
-    document.setPixel({ x: 1, y: 1 }, BLACK);
+    Stroke.begin(document, "pencil", BLACK, { x: 1, y: 1 }).finish();
     Stroke.begin(document, "eraser", BLACK, { x: 1, y: 1 }).finish();
-    expect(document.image.get({ x: 1, y: 1 })).toEqual(TRANSPARENT);
+    expect(document.activeCel()?.get({ x: 1, y: 1 })).toEqual(TRANSPARENT);
   });
 
   it("clips strokes outside the canvas", () => {
@@ -56,7 +57,7 @@ describe("Stroke", () => {
     stroke.moveTo({ x: 3, y: 3 });
     expect(stroke.finish()).toBe(true);
     expect(document.undo()).toBe(true);
-    expect(document.image.data.every((byte) => byte === 0)).toBe(true);
+    expect(document.activeCel()).toBeNull();
     expect(document.canUndo()).toBe(false);
   });
 

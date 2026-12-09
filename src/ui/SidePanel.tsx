@@ -1,0 +1,251 @@
+import { useRef, useState } from "react";
+import {
+  IconArrowDown,
+  IconArrowsExchange,
+  IconArrowUp,
+  IconCopy,
+  IconEye,
+  IconEyeOff,
+  IconPlus,
+  IconReplace,
+  IconTrash,
+} from "@tabler/icons-react";
+import { colorsEqual, toHex } from "../core";
+import { type ColorSlot, MouseButton } from "../editor/editor";
+import { BarButton } from "./BarButton";
+import { ColorEditor } from "./ColorPicker";
+import { cssColor } from "./css";
+import { commandTitle } from "./menus";
+import { useEditor } from "./useEditor";
+
+/** 오른쪽 패널. 위는 색과 팔레트, 아래는 레이어. */
+export function SidePanel() {
+  return (
+    <aside className="side-panel">
+      <ColorSection />
+      <PaletteSection />
+      <LayersSection />
+    </aside>
+  );
+}
+
+function ColorSection() {
+  const editor = useEditor();
+  const slot = editor.editingSlot;
+  return (
+    <section className="panel-section">
+      <div className="color-pair">
+        <SlotWell slot="foreground" />
+        <SlotWell slot="background" />
+        <BarButton
+          title={commandTitle(editor, "color.swap")}
+          onClick={() => editor.swapColors()}
+        >
+          <IconArrowsExchange size={16} />
+        </BarButton>
+        <span className="color-hex">{toHex(editor.color(slot))}</span>
+      </div>
+      <ColorEditor
+        color={editor.color(slot)}
+        onChange={(color) => editor.setColor(slot, color)}
+      />
+    </section>
+  );
+}
+
+/** 전경·배경색 칸. 누르면 색 선택기가 그 색을 바꾼다. */
+function SlotWell({ slot }: { slot: ColorSlot }) {
+  const editor = useEditor();
+  const label = slot === "foreground" ? "Foreground" : "Background";
+  return (
+    <button
+      type="button"
+      className={`color-swatch checker ${slot} ${editor.editingSlot === slot ? "editing" : ""}`}
+      title={`${label} color (click to edit)`}
+      aria-label={`${label} color`}
+      aria-pressed={editor.editingSlot === slot}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => editor.setEditingSlot(slot)}
+    >
+      <span style={{ background: cssColor(editor.color(slot)) }} />
+    </button>
+  );
+}
+
+function PaletteSection() {
+  const editor = useEditor();
+  const { palette } = editor;
+  return (
+    <section className="panel-section">
+      <div className="section-header">
+        <h3>Palette</h3>
+        <BarButton
+          title={commandTitle(editor, "color.addToPalette")}
+          onClick={() => editor.addColorToPalette()}
+        >
+          <IconPlus size={14} />
+        </BarButton>
+        <BarButton
+          title="Replace the selected color with the current color"
+          disabled={palette.selected === null}
+          onClick={() => editor.replacePaletteColor()}
+        >
+          <IconReplace size={14} />
+        </BarButton>
+        <BarButton
+          title="Remove the selected color"
+          disabled={palette.selected === null}
+          onClick={() => editor.removePaletteColor()}
+        >
+          <IconTrash size={14} />
+        </BarButton>
+      </div>
+      <div className="palette-grid">
+        {palette.colors.map((color, index) => {
+          const role = colorsEqual(color, editor.foreground)
+            ? "fg"
+            : colorsEqual(color, editor.background)
+              ? "bg"
+              : "";
+          return (
+            <div
+              key={index}
+              className={`swatch checker ${role} ${palette.selected === index ? "selected" : ""}`}
+              title={`${toHex(color)} — left: foreground, right: background`}
+              onPointerDown={(event) => {
+                if (event.button === MouseButton.Left)
+                  editor.pickPaletteColor(index, "foreground");
+                if (event.button === MouseButton.Right)
+                  editor.pickPaletteColor(index, "background");
+              }}
+              onContextMenu={(event) => event.preventDefault()}
+            >
+              <span style={{ background: cssColor(color) }} />
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function LayersSection() {
+  const editor = useEditor();
+  const { document } = editor;
+  // 위 레이어가 위에 보이게 거꾸로 나열한다.
+  const rows = document.layers
+    .map((layer, index) => ({ layer, index }))
+    .reverse();
+  return (
+    <section className="panel-section layers">
+      <div className="section-header">
+        <h3>Layers</h3>
+        <BarButton
+          title={commandTitle(editor, "layer.new")}
+          onClick={() => editor.addLayer()}
+        >
+          <IconPlus size={14} />
+        </BarButton>
+        <BarButton
+          title={commandTitle(editor, "layer.duplicate")}
+          onClick={() => editor.duplicateLayer()}
+        >
+          <IconCopy size={14} />
+        </BarButton>
+        <BarButton
+          title={commandTitle(editor, "layer.moveUp")}
+          disabled={document.activeLayer >= document.layers.length - 1}
+          onClick={() => editor.moveLayer(1)}
+        >
+          <IconArrowUp size={14} />
+        </BarButton>
+        <BarButton
+          title={commandTitle(editor, "layer.moveDown")}
+          disabled={document.activeLayer <= 0}
+          onClick={() => editor.moveLayer(-1)}
+        >
+          <IconArrowDown size={14} />
+        </BarButton>
+        <BarButton
+          title={commandTitle(editor, "layer.delete")}
+          disabled={document.layers.length <= 1}
+          onClick={() => editor.deleteLayer()}
+        >
+          <IconTrash size={14} />
+        </BarButton>
+      </div>
+      <div className="layer-list">
+        {rows.map(({ layer, index }) => (
+          <LayerRow
+            key={layer.id}
+            index={index}
+            name={layer.name}
+            visible={layer.visible}
+            active={index === document.activeLayer}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function LayerRow({
+  index,
+  name,
+  visible,
+  active,
+}: {
+  index: number;
+  name: string;
+  visible: boolean;
+  active: boolean;
+}) {
+  const editor = useEditor();
+  const [editing, setEditing] = useState(false);
+  const cancelled = useRef(false);
+  return (
+    <div
+      className={`layer-row ${active ? "active" : ""} ${visible ? "" : "hidden-layer"}`}
+      onPointerDown={() => editor.selectLayer(index)}
+      onDoubleClick={() => {
+        cancelled.current = false;
+        setEditing(true);
+      }}
+    >
+      <button
+        type="button"
+        className="eye-button"
+        title={visible ? "Hide layer" : "Show layer"}
+        aria-label={visible ? "Hide layer" : "Show layer"}
+        onMouseDown={(event) => event.preventDefault()}
+        onPointerDown={(event) => event.stopPropagation()}
+        onClick={() => editor.setLayerVisible(index, !visible)}
+      >
+        {visible ? <IconEye size={15} /> : <IconEyeOff size={15} />}
+      </button>
+      {editing ? (
+        <input
+          className="option-input layer-name-input"
+          aria-label="Layer name"
+          defaultValue={name}
+          autoFocus
+          onFocus={(event) => event.target.select()}
+          onBlur={(event) => {
+            if (!cancelled.current)
+              editor.renameLayer(index, event.target.value);
+            setEditing(false);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") cancelled.current = true;
+            if (event.key === "Enter" || event.key === "Escape")
+              event.currentTarget.blur();
+          }}
+        />
+      ) : (
+        <span className="layer-name" title="Double-click to rename">
+          {name}
+        </span>
+      )}
+    </div>
+  );
+}

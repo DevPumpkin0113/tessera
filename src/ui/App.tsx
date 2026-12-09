@@ -2,10 +2,13 @@ import { useEffect } from "react";
 import { type Editor } from "../editor/editor";
 import { onCloseRequested } from "../editor/platform";
 import { CanvasView } from "./CanvasView";
+import { FrameStrip } from "./FrameStrip";
 import { NewSpriteDialog } from "./NewSpriteDialog";
-import { Palette } from "./Palette";
+import { SidePanel } from "./SidePanel";
 import { StatusBar } from "./StatusBar";
-import { Toolbar } from "./Toolbar";
+import { TitleBar } from "./TitleBar";
+import { ToolOptions } from "./ToolOptions";
+import { ToolStrip } from "./ToolStrip";
 import { EditorContext, useEditor } from "./useEditor";
 
 export function App({ editor }: { editor: Editor }) {
@@ -22,11 +25,14 @@ function EditorShell() {
   useCloseGuard(editor);
   return (
     <div className="app">
-      <Toolbar />
+      <TitleBar />
+      <ToolOptions />
       <div className="workspace">
-        <Palette />
+        <ToolStrip />
         <CanvasView />
+        <SidePanel />
       </div>
+      <FrameStrip />
       <StatusBar />
       {editor.newSpriteOpen && <NewSpriteDialog />}
     </div>
@@ -74,9 +80,18 @@ function useCloseGuard(editor: Editor) {
   }, [editor]);
 }
 
+/** 글자를 입력받는 칸. 체크박스처럼 글자를 받지 않는 입력은 단축키를 막지 않는다. */
+const NON_TEXT_INPUTS = new Set([
+  "checkbox",
+  "radio",
+  "range",
+  "button",
+  "color",
+]);
+
 function isTextField(target: EventTarget | null): boolean {
   return (
-    target instanceof HTMLInputElement ||
+    (target instanceof HTMLInputElement && !NON_TEXT_INPUTS.has(target.type)) ||
     target instanceof HTMLTextAreaElement ||
     target instanceof HTMLSelectElement
   );

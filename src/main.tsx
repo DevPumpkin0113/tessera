@@ -24,6 +24,7 @@ async function start() {
     await showError("Invalid arguments", String(error));
   }
   const editor = new Editor(options);
+  void editor.loadKeymap();
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <App editor={editor} />

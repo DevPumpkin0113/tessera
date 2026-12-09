@@ -1,32 +1,30 @@
-/** 실행 취소 기록. 편집 하나는 바뀐 픽셀들의 이전 값과 이후 값이다. */
+/** 실행 취소 기록. 편집 하나는 되돌리기·다시 하기를 아는 객체다. */
 
 /** 기록할 최대 편집 수. 넘으면 가장 오래된 것부터 버린다. */
 export const MAX_EDITS = 512;
 
-/** 바뀐 픽셀 하나. 색은 `packColor`로 묶은 값이다. */
-export interface PixelChange {
-  readonly index: number;
-  readonly before: number;
-  readonly after: number;
+export interface Edit {
+  undo(): void;
+  redo(): void;
 }
 
-export interface Edit {
+interface Entry {
   readonly id: number;
-  readonly changes: readonly PixelChange[];
+  readonly edit: Edit;
 }
 
 export class History {
-  private undoStack: Edit[] = [];
-  private redoStack: Edit[] = [];
+  private undoStack: Entry[] = [];
+  private redoStack: Entry[] = [];
   private nextId = 0;
   /** 저장할 때 맨 위에 있던 편집 id. `null`은 편집이 하나도 없던 상태다. */
   private savedTop: number | null = null;
   /** 저장 시점의 편집을 기록 한도 때문에 버렸으면 다시 그 상태로 돌아올 수 없다. */
   private savedDropped = false;
 
-  push(changes: readonly PixelChange[]): void {
+  push(edit: Edit): void {
     this.nextId += 1;
-    this.undoStack.push({ id: this.nextId, changes });
+    this.undoStack.push({ id: this.nextId, edit });
     this.redoStack = [];
     if (this.undoStack.length > MAX_EDITS) {
       const dropped = this.undoStack.shift()!;
@@ -47,21 +45,21 @@ export class History {
 
   /** 맨 위 편집을 redo 쪽으로 옮기고 돌려준다. 적용은 호출한 쪽이 한다. */
   undo(): Edit | null {
-    const edit = this.undoStack.pop();
-    if (!edit) {
+    const entry = this.undoStack.pop();
+    if (!entry) {
       return null;
     }
-    this.redoStack.push(edit);
-    return edit;
+    this.redoStack.push(entry);
+    return entry.edit;
   }
 
   redo(): Edit | null {
-    const edit = this.redoStack.pop();
-    if (!edit) {
+    const entry = this.redoStack.pop();
+    if (!entry) {
       return null;
     }
-    this.undoStack.push(edit);
-    return edit;
+    this.undoStack.push(entry);
+    return entry.edit;
   }
 
   markSaved(): void {

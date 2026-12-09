@@ -1,133 +1,149 @@
-import { useEffect, useRef, useState } from "react";
-import { parseHex, type Rgba, rgba, toHex } from "../core";
+import { type PointerEvent as ReactPointerEvent, useState } from "react";
+import {
+  colorsEqual,
+  type Hsv,
+  hsvToRgb,
+  parseHex,
+  type Rgba,
+  rgbToHsv,
+  toHex,
+} from "../core";
 import { cssColor } from "./css";
 
-/** 색 칸. 누르면 RGB 선택, 알파, 16진 입력이 있는 작은 창이 열린다. */
-export function ColorWell({
-  label,
+/**
+ * 패널에 펼쳐 두는 색 선택기: 채도·명도 영역, 색상 막대, 알파 막대, 16진 입력.
+ * HSV를 직접 들고 있어 회색(채도 0)을 지나도 색상 값이 튀지 않는다.
+ */
+export function ColorEditor({
   color,
   onChange,
 }: {
-  label: string;
   color: Rgba;
   onChange: (color: Rgba) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!open) {
-      return;
+  const [hsv, setHsv] = useState<Hsv>(() => rgbToHsv(color));
+  const [lastColor, setLastColor] = useState(color);
+  // 바깥에서 색이 바뀌면(팔레트, 스포이트 등) 따라간다. 내가 바꾼 색이면 HSV를 그대로 둔다.
+  if (!colorsEqual(lastColor, color)) {
+    setLastColor(color);
+    if (!colorsEqual(hsvToRgb(hsv, color.a), color)) {
+      setHsv(rgbToHsv(color));
     }
-    const onPointerDown = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    window.addEventListener("pointerdown", onPointerDown);
-    return () => window.removeEventListener("pointerdown", onPointerDown);
-  }, [open]);
+  }
+
+  const change = (next: Hsv, alpha = color.a) => {
+    setHsv(next);
+    const rgb = hsvToRgb(next, alpha);
+    setLastColor(rgb);
+    onChange(rgb);
+  };
+  const hueColor = cssColor(hsvToRgb({ h: hsv.h, s: 1, v: 1 }));
+  const opaque = cssColor({ ...color, a: 255 });
 
   return (
-    <div className="color-well" ref={rootRef}>
-      <span className="color-well-label">{label}</span>
-      <button
-        type="button"
-        aria-label={`${label} color`}
-        className="color-swatch checker"
-        onMouseDown={(e) => e.preventDefault()}
-        onClick={() => setOpen(!open)}
+    <div className="color-editor">
+      <div
+        className="sv-area"
+        style={{ backgroundColor: hueColor }}
+        {...dragHandlers((fx, fy) => change({ ...hsv, s: fx, v: 1 - fy }))}
       >
-        <span style={{ background: cssColor(color) }} />
-      </button>
-      {open && (
-        <ColorPopover
-          color={color}
-          onChange={onChange}
-          onClose={() => setOpen(false)}
+        <div className="sv-white" />
+        <div className="sv-black" />
+        <div
+          className="sv-thumb"
+          style={{ left: `${hsv.s * 100}%`, top: `${(1 - hsv.v) * 100}%` }}
         />
-      )}
+      </div>
+      <div
+        className="slider hue-slider"
+        {...dragHandlers((fx) => change({ ...hsv, h: fx * 360 }))}
+      >
+        <div
+          className="slider-thumb"
+          style={{ left: `${(hsv.h / 360) * 100}%` }}
+        />
+      </div>
+      <div
+        className="slider alpha-slider checker"
+        {...dragHandlers((fx) => change(hsv, Math.round(fx * 255)))}
+      >
+        <div
+          className="alpha-fill"
+          style={{
+            background: `linear-gradient(to right, transparent, ${opaque})`,
+          }}
+        />
+        <div
+          className="slider-thumb"
+          style={{ left: `${(color.a / 255) * 100}%` }}
+        />
+      </div>
+      <HexField color={color} onChange={onChange} />
     </div>
   );
 }
 
-function ColorPopover({
+function HexField({
   color,
   onChange,
-  onClose,
 }: {
   color: Rgba;
   onChange: (color: Rgba) => void;
-  onClose: () => void;
 }) {
-  const [hex, setHex] = useState(toHex(color));
-  const [hexError, setHexError] = useState(false);
+  const [text, setText] = useState(toHex(color));
+  const [error, setError] = useState(false);
   const [lastColor, setLastColor] = useState(color);
-  // 바깥에서 색이 바뀌면(스포이트 등) 입력란도 따라간다.
-  if (lastColor !== color) {
+  if (!colorsEqual(lastColor, color)) {
     setLastColor(color);
-    setHex(toHex(color));
-    setHexError(false);
+    setText(toHex(color));
+    setError(false);
   }
-
-  const applyHex = () => {
-    const parsed = parseHex(hex);
-    setHexError(parsed === null);
-    if (parsed) {
-      onChange(parsed);
-    }
+  const apply = () => {
+    const parsed = parseHex(text);
+    setError(parsed === null);
+    if (parsed) onChange(parsed);
   };
-
   return (
-    <div
-      className="color-popover"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          onClose();
-        }
-      }}
-    >
+    <div className="hex-row">
+      <span>Hex</span>
       <input
-        type="color"
-        aria-label="RGB"
-        value={toHex({ ...color, a: 255 })}
-        onChange={(event) => {
-          const parsed = parseHex(event.target.value);
-          if (parsed) {
-            onChange(rgba(parsed.r, parsed.g, parsed.b, color.a));
-          }
+        className={`option-input ${error ? "invalid" : ""}`}
+        aria-label="Hex color"
+        autoComplete="off"
+        spellCheck={false}
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onBlur={apply}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") apply();
         }}
       />
-      <label className="field">
-        <span>Alpha</span>
-        <input
-          type="range"
-          min={0}
-          max={255}
-          value={color.a}
-          onChange={(event) =>
-            onChange({ ...color, a: Number(event.target.value) })
-          }
-        />
-        <span className="alpha-value">{color.a}</span>
-      </label>
-      <label className="field">
-        <span>Hex</span>
-        <input
-          type="text"
-          autoComplete="off"
-          spellCheck={false}
-          className={hexError ? "invalid" : undefined}
-          value={hex}
-          onChange={(event) => setHex(event.target.value)}
-          onBlur={applyHex}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              applyHex();
-            }
-          }}
-        />
-      </label>
+      <span className="alpha-value">A {color.a}</span>
     </div>
   );
+}
+
+/** 요소 안에서 누르고 끄는 위치를 0~1 비율로 알린다. */
+function dragHandlers(onPoint: (fx: number, fy: number) => void) {
+  const report = (event: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const fx = clamp01((event.clientX - rect.left) / rect.width);
+    const fy = clamp01((event.clientY - rect.top) / rect.height);
+    onPoint(fx, fy);
+  };
+  return {
+    onPointerDown: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      report(event);
+    },
+    onPointerMove: (event: ReactPointerEvent<HTMLDivElement>) => {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) report(event);
+    },
+  };
+}
+
+function clamp01(value: number): number {
+  return Math.min(Math.max(value, 0), 1);
 }
