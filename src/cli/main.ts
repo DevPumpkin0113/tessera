@@ -67,7 +67,8 @@ later ops. Each op is one undo step in the app.
       {"size":3,"shape":"square"}; default 1 pixel.
   {"op":"grid","at":[0,0],"rows":["..rr..",".rrrr."],"legend":{"r":"#ff004d"}}
       '.' and ' ' are skipped unless the legend maps them; map a char to
-      "transparent" to erase.
+      "transparent" to erase. Rows of different lengths and cells that fall
+      outside the canvas are reported in "warnings".
   {"op":"isoTile","at":[0,0],"size":32,"color":3,"filled":true}
       Quarter-view (isometric) diamond in the box at "at" with "size" width
       (height = width/2) or [w,h]. Even widths give clean 2-pixel steps, and
@@ -92,6 +93,9 @@ later ops. Each op is one undo step in the app.
   {"op":"deleteFrame","frame":3}
   {"op":"setDuration","frame":"all","duration":100}
   {"op":"setPalette","colors":["#000000","#ffffff"]}
+      Replaces the whole palette, including the 16 default colors \`new\`
+      adds (use \`new --empty-palette\` to start empty). Pixels keep their
+      colors; palette indexes in later ops refer to the new list.
   {"op":"addColors","colors":["#ff004d"]}`;
 
 class UsageError extends Error {}
@@ -206,7 +210,7 @@ function commandApply(args: string[]): void {
   const ops = parseOps(source);
   const { document, palette, warnings } = loadFile(file);
   const workspace = { document, palette };
-  applyOps(workspace, ops);
+  const opWarnings = applyOps(workspace, ops);
   const output = values.output ?? file;
   // 미리보기를 먼저 만들어, 만들 수 없으면 저장하기 전에 실패하게 한다.
   const preview = values.preview
@@ -220,7 +224,7 @@ function commandApply(args: string[]): void {
     ops: ops.length,
     ...summary(document),
     ...(values.preview ? { preview: values.preview } : {}),
-    warnings: [...warnings, ...saveWarnings],
+    warnings: [...warnings, ...opWarnings, ...saveWarnings],
   });
 }
 

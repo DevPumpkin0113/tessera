@@ -65,6 +65,28 @@ describe("applyOps", () => {
     expect(pixel(ws, 2, 2)?.a).toBe(0);
   });
 
+  it("warns about grid rows of different lengths and cells off the canvas", () => {
+    const ws = workspace(4, 4);
+    const warnings = applyOps(ws, [
+      { op: "pixels", points: [[0, 0]], color: 0 },
+      {
+        op: "grid",
+        at: [0, 1],
+        rows: ["xxxx", "xxxxx", "x...", "x..."],
+        legend: { x: 0 },
+      },
+    ]);
+    expect(warnings).toEqual([
+      "op 1: grid rows differ in length: row 0 is 4, row 1 is 5",
+      "op 1: grid paints outside the 4x4 canvas from at [0, 1] in row 1 (length 5), 3 (length 4); those cells were skipped",
+    ]);
+    // 경고만 하고 캔버스 안 칸은 칠한다.
+    expect(pixel(ws, 3, 2)).toEqual(RED);
+    expect(
+      applyOps(ws, [{ op: "grid", rows: ["x.", ".x"], legend: { x: 1 } }]),
+    ).toEqual([]);
+  });
+
   it("draws iso tiles and boxes", () => {
     const ws = workspace(16, 16);
     applyOps(ws, [

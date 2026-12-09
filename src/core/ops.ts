@@ -34,6 +34,8 @@ import {
 const MAX_PALETTE = 256;
 /** `grid` 명령에서 범례에 없으면 건너뛰는 글자. */
 const GRID_SKIP_CHARS = new Set([".", " "]);
+/** 경고 한 줄에 적는 줄 번호 수. */
+const MAX_LISTED_ROWS = 5;
 const TRANSPARENT: Rgba = { r: 0, g: 0, b: 0, a: 0 };
 
 /** 명령이 다루는 대상: 문서와 팔레트. */
@@ -147,11 +149,17 @@ export class OpError extends Error {
 /**
  * 명령을 차례로 실행한다. 하나라도 틀리면 `OpError`를 던진다.
  * 그 전까지 실행한 명령은 문서에 남으므로, 다 되거나 아무것도 안 되게 하려면 호출하는 쪽이 저장하지 않으면 된다.
+ * 실행은 됐지만 의도와 다를 수 있는 것(줄 길이가 다른 `grid` 등)은 `"op N: ..."` 경고로 돌려준다.
  */
-export function applyOps(workspace: Workspace, ops: readonly unknown[]): void {
+export function applyOps(
+  workspace: Workspace,
+  ops: readonly unknown[],
+): string[] {
+  const warnings: string[] = [];
   ops.forEach((raw, index) => {
+    const warn = (message: string) => warnings.push(`op ${index}: ${message}`);
     try {
-      applyOp(workspace, parseOp(raw));
+      applyOp(workspace, parseOp(raw), warn);
     } catch (error) {
       if (error instanceof OpError) throw error;
       throw new OpError(
@@ -160,6 +168,7 @@ export function applyOps(workspace: Workspace, ops: readonly unknown[]): void {
       );
     }
   });
+  return warnings;
 }
 
 /** 명령 이름 목록. 도움말과 검증에 쓴다. */
@@ -352,7 +361,11 @@ function selectTarget(document: Document, target: Target): void {
 
 // ---- 실행 ----
 
-function applyOp(workspace: Workspace, op: Op): void {
+function applyOp(
+  workspace: Workspace,
+  op: Op,
+  warn: (message: string) => void,
+): void {
   const { document, palette } = workspace;
   const color = (spec: unknown) => resolveColor(spec, palette);
   switch (op.op) {
@@ -412,7 +425,7 @@ function applyOp(workspace: Workspace, op: Op): void {
     }
     case "grid":
       selectTarget(document, op);
-      drawGrid(workspace, op);
+      drawGrid(workspace, op, warn);
       return;
     case "isoTile":
       selectTarget(document, op);
@@ -601,8 +614,16 @@ function celPoints(document: Document): PixelPos[] {
   return points;
 }
 
-/** 글자 격자로 그린다. 범례에 없는 `.`과 공백은 건너뛰고, 그 밖의 모르는 글자는 오류다. */
-function drawGrid(workspace: Workspace, op: Extract<Op, { op: "grid" }>): void {
+/**
+ * 글자 격자로 그린다. 범례에 없는 `.`과 공백은 건너뛰고, 그 밖의 모르는 글자는 오류다.
+ * 줄 길이가 서로 다르거나 칠할 칸이 캔버스 밖에 있으면 경고한다. 한 글자를 더 쓰거나 빼면
+ * 오류 없이 그림이 밀려서, 결과를 보기 전에는 알아채기 어렵기 때문이다.
+ */
+function drawGrid(
+  workspace: Workspace,
+  op: Extract<Op, { op: "grid" }>,
+  warn: (message: string) => void,
+): void {
   const origin = op.at === undefined ? { x: 0, y: 0 } : point(op.at, "at");
   if (!Array.isArray(op.rows) || !op.rows.every((r) => typeof r === "string")) {
     throw new Error("rows must be a list of strings");
@@ -619,12 +640,17 @@ function drawGrid(workspace: Workspace, op: Extract<Op, { op: "grid" }>): void {
     }
     legend.set(char, resolveColor(spec, workspace.palette));
   }
+  warnRowLengths(op.rows, warn);
+  const { document } = workspace;
+  const outside = new Set<number>();
   const pixels: [PixelPos, Rgba][] = [];
   op.rows.forEach((row, dy) => {
     [...row].forEach((char, dx) => {
       const color = legend.get(char);
       if (color) {
-        pixels.push([{ x: origin.x + dx, y: origin.y + dy }, color]);
+        const pos = { x: origin.x + dx, y: origin.y + dy };
+        if (!document.contains(pos)) outside.add(dy);
+        pixels.push([pos, color]);
       } else if (!GRID_SKIP_CHARS.has(char)) {
         throw new Error(
           `row ${dy} uses ${JSON.stringify(char)}, which is not in the legend`,
@@ -632,7 +658,39 @@ function drawGrid(workspace: Workspace, op: Extract<Op, { op: "grid" }>): void {
       }
     });
   });
-  paintColored(workspace.document, pixels);
+  if (outside.size > 0) {
+    const rows = [...outside]
+      .slice(0, MAX_LISTED_ROWS)
+      .map((dy) => `${dy} (length ${[...op.rows[dy]!].length})`);
+    const more =
+      outside.size > MAX_LISTED_ROWS
+        ? ` and ${outside.size - MAX_LISTED_ROWS} more`
+        : "";
+    warn(
+      `grid paints outside the ${document.width}x${document.height} canvas from at [${origin.x}, ${origin.y}] in row ${rows.join(", ")}${more}; those cells were skipped`,
+    );
+  }
+  paintColored(document, pixels);
+}
+
+/** 줄 길이가 첫 줄과 다르면 경고한다. */
+function warnRowLengths(rows: string[], warn: (message: string) => void) {
+  const lengths = rows.map((row) => [...row].length);
+  const first = lengths[0];
+  const odd = lengths
+    .map((length, dy) => ({ length, dy }))
+    .filter(({ length }) => length !== first);
+  if (odd.length === 0) return;
+  const listed = odd
+    .slice(0, MAX_LISTED_ROWS)
+    .map(({ dy, length }) => `row ${dy} is ${length}`);
+  const more =
+    odd.length > MAX_LISTED_ROWS
+      ? ` and ${odd.length - MAX_LISTED_ROWS} more`
+      : "";
+  warn(
+    `grid rows differ in length: row 0 is ${first}, ${listed.join(", ")}${more}`,
+  );
 }
 
 /** 픽셀마다 다른 색으로 한 실행 취소 단계에 칠한다. 캔버스 밖 점은 건너뛴다. */
