@@ -52,7 +52,14 @@ import {
   toHex,
   TRANSPARENT,
 } from "../core";
-import { type CommandId, COMMANDS, ZOOM_PRESETS } from "./commands";
+import {
+  LANGUAGES,
+  type Language,
+  resolveLanguage,
+  setLocale,
+  t,
+} from "../i18n";
+import { type CommandId, ZOOM_PRESETS } from "./commands";
 import { DEFAULT_BINDINGS, type KeyInput, Keymap } from "./keymap";
 import { MAX_PALETTE_COLORS, Palette } from "./palette";
 import * as platform from "./platform";
@@ -250,6 +257,7 @@ export class Editor {
   private readonly listeners = new Set<() => void>();
 
   constructor(options: platform.StartupOptions) {
+    this.applyLanguage();
     const size = options.canvasSize ?? DEFAULT_CANVAS_SIZE;
     this.document = options.noise
       ? Document.fromImage(noiseImage(size, size, this.palette.colors))
@@ -286,7 +294,7 @@ export class Editor {
     try {
       file = await platform.readConfigFile("keymap.json");
     } catch (error) {
-      await platform.showError("Could not read keymap", String(error));
+      await platform.showError(t("error.readKeymap"), String(error));
       return;
     }
     this.keymapPath = file.path;
@@ -297,10 +305,7 @@ export class Editor {
     try {
       parsed = JSON.parse(file.contents);
     } catch (error) {
-      await platform.showError(
-        "Could not read keymap",
-        `${file.path}\n${error}`,
-      );
+      await platform.showError(t("error.readKeymap"), `${file.path}\n${error}`);
       return;
     }
     const { keymap, problems } = Keymap.withOverrides(DEFAULT_BINDINGS, parsed);
@@ -308,7 +313,7 @@ export class Editor {
     this.notify();
     if (problems.length > 0) {
       await platform.showError(
-        "Some keymap entries were skipped",
+        t("error.keymapSkipped"),
         `${file.path}\n\n${problems.join("\n")}`,
       );
     }
@@ -328,7 +333,7 @@ export class Editor {
     try {
       file = await platform.readConfigFile("settings.json");
     } catch (error) {
-      await platform.showError("Could not read settings", String(error));
+      await platform.showError(t("error.readSettings"), String(error));
       return;
     }
     if (file.contents === null) {
@@ -339,20 +344,33 @@ export class Editor {
       parsed = JSON.parse(file.contents);
     } catch (error) {
       await platform.showError(
-        "Could not read settings",
+        t("error.readSettings"),
         `${file.path}\n${error}`,
       );
       return;
     }
     const { settings, problems } = parseSettings(parsed);
     Object.assign(this.appSettings, settings);
+    this.applyLanguage();
     this.notify();
     if (problems.length > 0) {
       await platform.showError(
-        "Some settings were skipped",
+        t("error.settingsSkipped"),
         `${file.path}\n\n${problems.join("\n")}`,
       );
     }
+  }
+
+  setLanguage(language: Language): void {
+    if (this.appSettings.language === language) return;
+    this.appSettings.language = language;
+    this.applyLanguage();
+    this.notify();
+    this.scheduleSettingsSave();
+  }
+
+  private applyLanguage(): void {
+    setLocale(resolveLanguage(this.appSettings.language));
   }
 
   setRightClickMode(mode: RightClickMode): void {
@@ -378,7 +396,7 @@ export class Editor {
         serializeSettings(this.appSettings),
       );
     } catch (error) {
-      await platform.showError("Could not save settings", String(error));
+      await platform.showError(t("error.saveSettings"), String(error));
     }
   }
 
@@ -590,18 +608,25 @@ export class Editor {
     switch (result.kind) {
       case "added":
         this.paletteChanged = true;
-        this.showNotice(`Added ${toHex(color)} to palette #${result.index}`, {
-          paletteIndex: result.index,
-        });
+        this.showNotice(
+          t("notice.paletteAdded", {
+            color: toHex(color),
+            index: result.index,
+          }),
+          { paletteIndex: result.index },
+        );
         break;
       case "exists":
         this.showNotice(
-          `${toHex(color)} is already in the palette (#${result.index})`,
+          t("notice.paletteExists", {
+            color: toHex(color),
+            index: result.index,
+          }),
           { paletteIndex: result.index, warning: true },
         );
         break;
       case "full":
-        this.showNotice(`Palette is full (${MAX_PALETTE_COLORS} colors)`, {
+        this.showNotice(t("notice.paletteFull", { max: MAX_PALETTE_COLORS }), {
           warning: true,
         });
         break;
@@ -1870,6 +1895,12 @@ export class Editor {
     if (id.startsWith("tool.")) {
       return { checked: this.tool === id.slice("tool.".length), enabled: true };
     }
+    if (id.startsWith("language.")) {
+      return {
+        checked: this.appSettings.language === id.slice("language.".length),
+        enabled: true,
+      };
+    }
     if (id.startsWith("rightClick.")) {
       return {
         checked: this.appSettings.rightClick === id.slice("rightClick.".length),
@@ -1894,6 +1925,10 @@ export class Editor {
     const rightClick = RIGHT_CLICK_MODES.find((m) => id === `rightClick.${m}`);
     if (rightClick) {
       return this.setRightClickMode(rightClick);
+    }
+    const language = LANGUAGES.find((l) => id === `language.${l}`);
+    if (language) {
+      return this.setLanguage(language);
     }
     // 파일 명령은 획 도중이나 다른 파일 작업 중에는 받지 않는다.
     if (id.startsWith("file.") && (this.drag || this.busy)) {
@@ -1982,14 +2017,14 @@ export class Editor {
     if (handler) {
       handler();
     } else {
-      console.warn(`No handler for command ${id} (${COMMANDS[id].label})`);
+      console.warn(`No handler for command ${id}`);
     }
   }
 
   // ---- 파일 ----
 
   get displayName(): string {
-    return this.path ? platform.fileName(this.path) : "Untitled";
+    return this.path ? platform.fileName(this.path) : t("window.untitled");
   }
 
   /** 문서나 팔레트를 저장한 뒤 바꿨는지. 팔레트 편집은 실행 취소 기록에 없어 따로 센다. */
@@ -2044,14 +2079,14 @@ export class Editor {
           this.replaceDocument(Document.fromImage(image), path);
         }
       } catch (error) {
-        await platform.showError("Could not open", `${path}\n${error}`);
+        await platform.showError(t("error.open"), `${path}\n${error}`);
         return;
       }
       this.notify();
       if (warnings.length > 0) {
         await platform.showInfo(
-          "Some features were not kept",
-          `${platform.fileName(path)} uses features tessera does not have yet. Saving over it will remove them.\n\n${warnings.join("\n")}`,
+          t("dialog.featuresDroppedTitle"),
+          `${t("dialog.featuresDroppedBody", { name: platform.fileName(path) })}\n\n${warnings.join("\n")}`,
         );
       }
     });
@@ -2102,7 +2137,7 @@ export class Editor {
         );
       }
     } catch (error) {
-      await platform.showError("Could not save", `${path}\n${error}`);
+      await platform.showError(t("error.save"), `${path}\n${error}`);
       return false;
     }
     document.markSaved();
@@ -2127,7 +2162,7 @@ export class Editor {
           compositeFrame(document, document.activeFrame),
         );
       } catch (error) {
-        await platform.showError("Could not export", `${path}\n${error}`);
+        await platform.showError(t("error.export"), `${path}\n${error}`);
       }
     });
   }

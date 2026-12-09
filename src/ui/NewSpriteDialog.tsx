@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { MAX_IMAGE_SIDE } from "../core";
+import { t } from "../i18n";
 import { useEditor } from "./useEditor";
 
 /** Aseprite의 New Sprite처럼 너비·높이를 묻는다. */
@@ -17,7 +18,7 @@ export function NewSpriteDialog() {
   const submit = async () => {
     const ok = await editor.createSprite(parseSide(width), parseSide(height));
     if (!ok) {
-      setError(`Width and height must be 1 to ${MAX_IMAGE_SIDE}.`);
+      setError(t("newSprite.sizeError", { max: MAX_IMAGE_SIDE }));
     }
   };
 
@@ -29,7 +30,7 @@ export function NewSpriteDialog() {
       <form
         className="dialog"
         role="dialog"
-        aria-label="New Sprite"
+        aria-label={t("newSprite.title")}
         onPointerDown={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault();
@@ -41,9 +42,9 @@ export function NewSpriteDialog() {
           }
         }}
       >
-        <h2>New Sprite</h2>
+        <h2>{t("newSprite.title")}</h2>
         <label className="field">
-          <span>Width</span>
+          <span>{t("newSprite.width")}</span>
           <input
             ref={widthRef}
             inputMode="numeric"
@@ -53,7 +54,7 @@ export function NewSpriteDialog() {
           />
         </label>
         <label className="field">
-          <span>Height</span>
+          <span>{t("newSprite.height")}</span>
           <input
             inputMode="numeric"
             autoComplete="off"
@@ -64,10 +65,10 @@ export function NewSpriteDialog() {
         {error && <p className="error">{error}</p>}
         <div className="dialog-footer">
           <button type="button" onClick={() => editor.closeNewSprite()}>
-            Cancel
+            {t("newSprite.cancel")}
           </button>
           <button type="submit" className="primary">
-            Create
+            {t("newSprite.create")}
           </button>
         </div>
       </form>

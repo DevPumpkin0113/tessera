@@ -15,17 +15,12 @@ import {
   type RotationAlgorithm,
   SIMPLE_INK,
 } from "../core";
+import { type Language, LANGUAGES } from "../i18n";
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE, type TextStyle } from "./text";
 
 /** 그리는 도구에서 오른쪽 버튼이 하는 일. */
 export const RIGHT_CLICK_MODES = ["erase", "background", "pan"] as const;
 export type RightClickMode = (typeof RIGHT_CLICK_MODES)[number];
-
-export const RIGHT_CLICK_LABELS: Record<RightClickMode, string> = {
-  erase: "Erase",
-  background: "Background color",
-  pan: "Scroll",
-};
 
 /** 텍스트 도구 글자 길이 제한. 설정 파일이 지나치게 커지지 않게. */
 const MAX_TEXT_LENGTH = 1000;
@@ -96,11 +91,14 @@ export const DEFAULT_TOOL_SETTINGS: ToolSettings = {
 };
 
 export interface AppSettings {
+  /** 화면 언어. `system`은 운영체제 언어를 따른다. */
+  language: Language;
   rightClick: RightClickMode;
   tools: ToolSettings;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  language: "system",
   rightClick: "erase",
   tools: DEFAULT_TOOL_SETTINGS,
 };
@@ -213,7 +211,11 @@ export function parseSettings(value: unknown): {
     return { settings, problems: ["settings must be a JSON object"] };
   }
   for (const [key, entry] of Object.entries(value)) {
-    if (key === "rightClick") {
+    if (key === "language") {
+      const language = oneOf(LANGUAGES)(entry);
+      if (language) settings.language = language;
+      else problems.push(`language must be one of ${LANGUAGES.join(", ")}`);
+    } else if (key === "rightClick") {
       const mode = oneOf(RIGHT_CLICK_MODES)(entry);
       if (mode) settings.rightClick = mode;
       else

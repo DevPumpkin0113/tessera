@@ -19,6 +19,7 @@ import { BarButton } from "./BarButton";
 import { useContextMenu } from "./useContextMenu";
 import { commandTitle, frameContextMenu } from "./menus";
 import { useEditor } from "./useEditor";
+import { t } from "../i18n";
 
 /** 프레임 썸네일 한 칸의 CSS 픽셀 크기. */
 const THUMB_SIZE = 40;
@@ -41,7 +42,7 @@ export function FrameStrip() {
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => editor.addFrame()}
         >
-          <IconMovie size={14} /> Add frame
+          <IconMovie size={14} /> {t("frame.add")}
         </button>
       </div>
     );
@@ -92,7 +93,7 @@ export function FrameStrip() {
         >
           <IconTrash size={14} />
         </BarButton>
-        <label className="option-field" title="Frame duration">
+        <label className="option-field" title={t("frame.duration")}>
           <input
             key={`${document.activeFrame}:${active.duration}`}
             className="option-input number"
@@ -119,7 +120,7 @@ export function FrameStrip() {
             key={index}
             type="button"
             className={`frame-thumb ${index === document.activeFrame ? "active" : ""}`}
-            title={`Frame ${index + 1}`}
+            title={t("frame.number", { number: index + 1 })}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => editor.selectFrame(index)}
             onContextMenu={(event) => {

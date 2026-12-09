@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { homeDir, join } from "@tauri-apps/api/path";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
+import { t } from "../i18n";
 import {
   decodeSpritePackage,
   encodeSpritePackage,
@@ -16,13 +17,14 @@ const SPRITE_EXTENSIONS = ["aseprite", "ase"];
 const IMAGE_EXTENSIONS = ["png", "gif", "bmp", "jpg", "jpeg"];
 const SPRITE_FILTER = { name: "Aseprite", extensions: SPRITE_EXTENSIONS };
 const PNG_FILTER = { name: "PNG", extensions: ["png"] };
-const OPEN_FILTERS = [
+/** 열기 대화상자의 파일 종류. 이름이 지금 언어를 따라야 해서 열 때마다 만든다. */
+const openFilters = () => [
   {
-    name: "All supported",
+    name: t("filter.allSupported"),
     extensions: [...SPRITE_EXTENSIONS, ...IMAGE_EXTENSIONS],
   },
   SPRITE_FILTER,
-  { name: "Images", extensions: IMAGE_EXTENSIONS },
+  { name: t("filter.images"), extensions: IMAGE_EXTENSIONS },
 ];
 const UNTITLED_NAME = "untitled";
 
@@ -51,7 +53,7 @@ export async function chooseOpenPath(): Promise<string | null> {
   const path = await open({
     multiple: false,
     directory: false,
-    filters: OPEN_FILTERS,
+    filters: openFilters(),
   });
   return typeof path === "string" ? path : null;
 }
@@ -182,34 +184,27 @@ export async function writeConfigFile(
 
 /** PNG로 저장하면 레이어·프레임이 남지 않는다고 알리고 계속할지 묻는다. */
 export function confirmFlattenedPng(): Promise<boolean> {
-  return ask(
-    "PNG keeps only the current frame with visible layers merged. Other layers and frames are not saved.",
-    {
-      title: "Save as PNG?",
-      kind: "warning",
-      okLabel: "Save",
-      cancelLabel: "Cancel",
-    },
-  );
+  return ask(t("dialog.pngBody"), {
+    title: t("dialog.pngTitle"),
+    kind: "warning",
+    okLabel: t("dialog.save"),
+    cancelLabel: t("dialog.cancel"),
+  });
 }
 
 export type DiscardAnswer = "save" | "discard" | "cancel";
 
-const SAVE_LABEL = "Save";
-const DISCARD_LABEL = "Don't Save";
-
 export async function askSaveChanges(name: string): Promise<DiscardAnswer> {
-  const answer = await message(
-    "Your changes will be lost if you don't save them.",
-    {
-      title: `Save changes to ${name}?`,
-      kind: "warning",
-      buttons: { yes: SAVE_LABEL, no: DISCARD_LABEL, cancel: "Cancel" },
-    },
-  );
+  const saveLabel = t("dialog.save");
+  const discardLabel = t("dialog.dontSave");
+  const answer = await message(t("dialog.saveChangesBody"), {
+    title: t("dialog.saveChangesTitle", { name }),
+    kind: "warning",
+    buttons: { yes: saveLabel, no: discardLabel, cancel: t("dialog.cancel") },
+  });
   // 사용자 지정 버튼이면 글자가, 아니면 기본 이름이 온다.
-  if (answer === SAVE_LABEL || answer === "Yes") return "save";
-  if (answer === DISCARD_LABEL || answer === "No") return "discard";
+  if (answer === saveLabel || answer === "Yes") return "save";
+  if (answer === discardLabel || answer === "No") return "discard";
   return "cancel";
 }
 

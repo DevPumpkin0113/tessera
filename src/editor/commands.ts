@@ -4,111 +4,128 @@
  */
 
 import {
-  RIGHT_CLICK_LABELS,
-  RIGHT_CLICK_MODES,
-  type RightClickMode,
-} from "./settings";
-import { TOOL_IDS, TOOL_LABELS, type ToolId } from "./tools";
+  type Language,
+  LANGUAGES,
+  LOCALE_NAMES,
+  type MessageKey,
+  t,
+} from "../i18n";
+import { RIGHT_CLICK_MODES, type RightClickMode } from "./settings";
+import { TOOL_IDS, toolLabel, type ToolId } from "./tools";
 
 /** 숫자 키 자리로 고르는 확대 단계(캔버스 픽셀당 장치 픽셀). */
 export const ZOOM_PRESETS = [1, 2, 4, 8, 16, 32] as const;
 
+/** 명령 이름은 문구 사전의 `command.<ID>`에 둔다(`commandLabel`). */
 interface CommandInfo {
-  readonly label: string;
   /** 키를 누르고 있을 때 반복해도 되는 명령. 파일 명령처럼 한 번만 해야 하는 것은 `false`. */
   readonly repeat?: boolean;
 }
 
 const BASE_COMMANDS = {
-  "file.new": { label: "New…" },
-  "file.open": { label: "Open…" },
-  "file.save": { label: "Save" },
-  "file.saveAs": { label: "Save as…" },
-  "file.exportPng": { label: "Export PNG…" },
-  "file.exit": { label: "Exit" },
+  "file.new": {},
+  "file.open": {},
+  "file.save": {},
+  "file.saveAs": {},
+  "file.exportPng": {},
+  "file.exit": {},
 
-  "edit.undo": { label: "Undo", repeat: true },
-  "edit.redo": { label: "Redo", repeat: true },
-  "edit.cut": { label: "Cut" },
-  "edit.copy": { label: "Copy" },
-  "edit.paste": { label: "Paste" },
-  "edit.delete": { label: "Delete" },
-  "edit.selectAll": { label: "Select all" },
-  "edit.deselect": { label: "Deselect" },
-  "edit.apply": { label: "Apply floating pixels" },
-  "edit.cancel": { label: "Cancel" },
-  "edit.flipHorizontal": { label: "Flip horizontal" },
-  "edit.flipVertical": { label: "Flip vertical" },
-  "edit.rotateClockwise": { label: "Rotate 90° clockwise" },
-  "edit.rotate180": { label: "Rotate 180°" },
-  "edit.rotateCounterclockwise": { label: "Rotate 90° counterclockwise" },
-  "edit.nudgeLeft": { label: "Nudge left", repeat: true },
-  "edit.nudgeRight": { label: "Nudge right", repeat: true },
-  "edit.nudgeUp": { label: "Nudge up", repeat: true },
-  "edit.nudgeDown": { label: "Nudge down", repeat: true },
-  "edit.nudgeLeftFar": { label: "Nudge left 8px", repeat: true },
-  "edit.nudgeRightFar": { label: "Nudge right 8px", repeat: true },
-  "edit.nudgeUpFar": { label: "Nudge up 8px", repeat: true },
-  "edit.nudgeDownFar": { label: "Nudge down 8px", repeat: true },
+  "edit.undo": { repeat: true },
+  "edit.redo": { repeat: true },
+  "edit.cut": {},
+  "edit.copy": {},
+  "edit.paste": {},
+  "edit.delete": {},
+  "edit.selectAll": {},
+  "edit.deselect": {},
+  "edit.apply": {},
+  "edit.cancel": {},
+  "edit.flipHorizontal": {},
+  "edit.flipVertical": {},
+  "edit.rotateClockwise": {},
+  "edit.rotate180": {},
+  "edit.rotateCounterclockwise": {},
+  "edit.nudgeLeft": { repeat: true },
+  "edit.nudgeRight": { repeat: true },
+  "edit.nudgeUp": { repeat: true },
+  "edit.nudgeDown": { repeat: true },
+  "edit.nudgeLeftFar": { repeat: true },
+  "edit.nudgeRightFar": { repeat: true },
+  "edit.nudgeUpFar": { repeat: true },
+  "edit.nudgeDownFar": { repeat: true },
 
-  "view.grid": { label: "Pixel grid" },
-  "view.onionSkin": { label: "Onion skin" },
-  "view.zoomIn": { label: "Zoom in", repeat: true },
-  "view.zoomOut": { label: "Zoom out", repeat: true },
-  "view.fit": { label: "Fit to window" },
-  "view.stress": { label: "Stress test" },
+  "view.grid": {},
+  "view.onionSkin": {},
+  "view.zoomIn": { repeat: true },
+  "view.zoomOut": { repeat: true },
+  "view.fit": {},
+  "view.stress": {},
 
-  "color.swap": { label: "Swap colors" },
+  "color.swap": {},
 
-  "brush.bigger": { label: "Bigger brush", repeat: true },
-  "brush.smaller": { label: "Smaller brush", repeat: true },
-  "color.addToPalette": { label: "Add color to palette" },
+  "brush.bigger": { repeat: true },
+  "brush.smaller": { repeat: true },
+  "color.addToPalette": {},
 
-  "layer.new": { label: "New layer" },
-  "layer.duplicate": { label: "Duplicate layer" },
-  "layer.delete": { label: "Delete layer" },
-  "layer.moveUp": { label: "Move layer up" },
-  "layer.moveDown": { label: "Move layer down" },
-  "layer.toggleVisible": { label: "Show or hide layer" },
-  "layer.previous": { label: "Layer below", repeat: true },
-  "layer.next": { label: "Layer above", repeat: true },
+  "layer.new": {},
+  "layer.duplicate": {},
+  "layer.delete": {},
+  "layer.moveUp": {},
+  "layer.moveDown": {},
+  "layer.toggleVisible": {},
+  "layer.previous": { repeat: true },
+  "layer.next": { repeat: true },
 
-  "frame.new": { label: "New frame" },
-  "frame.duplicate": { label: "Duplicate frame" },
-  "frame.delete": { label: "Delete frame" },
-  "frame.previous": { label: "Previous frame", repeat: true },
-  "frame.next": { label: "Next frame", repeat: true },
-  "frame.play": { label: "Play or stop" },
+  "frame.new": {},
+  "frame.duplicate": {},
+  "frame.delete": {},
+  "frame.previous": { repeat: true },
+  "frame.next": { repeat: true },
+  "frame.play": {},
 } satisfies Record<string, CommandInfo>;
 
 type ToolCommandId = `tool.${ToolId}`;
 type ZoomCommandId = `view.zoom${(typeof ZOOM_PRESETS)[number]}`;
 type RightClickCommandId = `rightClick.${RightClickMode}`;
+type LanguageCommandId = `language.${Language}`;
 
 export type CommandId =
   | keyof typeof BASE_COMMANDS
   | ToolCommandId
   | ZoomCommandId
-  | RightClickCommandId;
+  | RightClickCommandId
+  | LanguageCommandId;
+
+const generated = <T extends string>(ids: readonly T[]) =>
+  Object.fromEntries(ids.map((id) => [id, {}])) as Record<T, CommandInfo>;
 
 export const COMMANDS: Record<CommandId, CommandInfo> = {
   ...BASE_COMMANDS,
-  ...(Object.fromEntries(
-    TOOL_IDS.map((tool) => [`tool.${tool}`, { label: TOOL_LABELS[tool] }]),
-  ) as Record<ToolCommandId, CommandInfo>),
-  ...(Object.fromEntries(
-    ZOOM_PRESETS.map((zoom) => [
-      `view.zoom${zoom}`,
-      { label: `Zoom ${zoom * 100}%` },
-    ]),
-  ) as Record<ZoomCommandId, CommandInfo>),
-  ...(Object.fromEntries(
-    RIGHT_CLICK_MODES.map((mode) => [
-      `rightClick.${mode}`,
-      { label: `Right-click: ${RIGHT_CLICK_LABELS[mode]}` },
-    ]),
-  ) as Record<RightClickCommandId, CommandInfo>),
+  ...generated(TOOL_IDS.map((tool) => `tool.${tool}` as const)),
+  ...generated(ZOOM_PRESETS.map((zoom) => `view.zoom${zoom}` as const)),
+  ...generated(RIGHT_CLICK_MODES.map((mode) => `rightClick.${mode}` as const)),
+  ...generated(LANGUAGES.map((language) => `language.${language}` as const)),
 };
+
+/** 메뉴·툴팁에 보일 명령 이름(지금 언어). */
+export function commandLabel(id: CommandId): string {
+  const [group, name] = id.split(".") as [string, string];
+  switch (group) {
+    case "tool":
+      return toolLabel(name as ToolId);
+    case "rightClick":
+      return t("command.rightClick", {
+        mode: t(`rightClick.${name as RightClickMode}`),
+      });
+    case "language":
+      return name === "system"
+        ? t("command.language.system")
+        : LOCALE_NAMES[name as Exclude<Language, "system">];
+  }
+  const zoom = ZOOM_PRESETS.find((preset) => id === `view.zoom${preset}`);
+  if (zoom) return t("command.view.zoomTo", { percent: zoom * 100 });
+  return t(`command.${id}` as MessageKey);
+}
 
 export function isCommandId(value: string): value is CommandId {
   return Object.hasOwn(COMMANDS, value);

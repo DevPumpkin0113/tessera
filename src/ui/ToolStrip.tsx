@@ -15,8 +15,9 @@ import {
   IconWand,
   type IconProps,
 } from "@tabler/icons-react";
-import { TOOL_GROUPS, TOOL_LABELS, type ToolId } from "../editor/tools";
+import { TOOL_GROUPS, toolLabel, type ToolId } from "../editor/tools";
 import { commandTitle } from "./menus";
+import { t } from "../i18n";
 import { useEditor } from "./useEditor";
 
 const TOOL_ICONS: Record<ToolId, ComponentType<IconProps>> = {
@@ -39,7 +40,7 @@ const TOOL_ICONS: Record<ToolId, ComponentType<IconProps>> = {
 export function ToolStrip() {
   const editor = useEditor();
   return (
-    <nav className="tool-strip" aria-label="Tools">
+    <nav className="tool-strip" aria-label={t("menu.tools")}>
       {TOOL_GROUPS.map((group, i) => (
         <Fragment key={group[0]}>
           {i > 0 && <div className="tool-separator" />}
@@ -51,7 +52,7 @@ export function ToolStrip() {
                 type="button"
                 className={`tool-button ${editor.tool === tool ? "active" : ""}`}
                 title={commandTitle(editor, `tool.${tool}`)}
-                aria-label={TOOL_LABELS[tool]}
+                aria-label={toolLabel(tool)}
                 aria-pressed={editor.tool === tool}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => editor.setTool(tool)}

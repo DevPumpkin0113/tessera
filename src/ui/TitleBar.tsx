@@ -6,6 +6,7 @@ import {
   watchMaximized,
   type WindowAction,
 } from "../editor/platform";
+import { t } from "../i18n";
 import { MenuBar } from "./MenuBar";
 import { useEditor } from "./useEditor";
 
@@ -39,21 +40,21 @@ export function TitleBar() {
       <div className="window-controls">
         <button
           type="button"
-          aria-label="Minimize"
+          aria-label={t("window.minimize")}
           onClick={control("minimize")}
         >
           <IconMinus size={14} />
         </button>
         <button
           type="button"
-          aria-label={maximized ? "Restore" : "Maximize"}
+          aria-label={t(maximized ? "window.restore" : "window.maximize")}
           onClick={control("toggleMaximize")}
         >
           {maximized ? <IconCopy size={13} /> : <IconSquare size={12} />}
         </button>
         <button
           type="button"
-          aria-label="Close"
+          aria-label={t("window.close")}
           className="window-close"
           onClick={control("close")}
         >

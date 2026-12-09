@@ -1,7 +1,8 @@
-import { type CommandId, COMMANDS, ZOOM_PRESETS } from "../editor/commands";
+import { type CommandId, commandLabel, ZOOM_PRESETS } from "../editor/commands";
 import { type Editor } from "../editor/editor";
 import { RIGHT_CLICK_MODES } from "../editor/settings";
 import { TOOL_GROUPS } from "../editor/tools";
+import { LANGUAGES, type MessageKey, t } from "../i18n";
 
 export interface MenuItem {
   /** 목록 안에서 항목을 구별하는 값. 명령이면 명령 ID. */
@@ -22,12 +23,12 @@ export interface Menu {
   entries: MenuEntry[];
 }
 
-type MenuLayout = { label: string; items: (CommandId | "-")[] }[];
+type MenuLayout = { label: MessageKey; items: (CommandId | "-")[] }[];
 
 /** 메뉴 구성. 이름과 단축키는 명령 목록과 키맵에서 가져온다. */
 const MENU_LAYOUT: MenuLayout = [
   {
-    label: "File",
+    label: "menu.file",
     items: [
       "file.new",
       "file.open",
@@ -39,7 +40,7 @@ const MENU_LAYOUT: MenuLayout = [
     ],
   },
   {
-    label: "Edit",
+    label: "menu.edit",
     items: [
       "edit.undo",
       "edit.redo",
@@ -64,7 +65,7 @@ const MENU_LAYOUT: MenuLayout = [
     ],
   },
   {
-    label: "View",
+    label: "menu.view",
     items: [
       "view.grid",
       "view.onionSkin",
@@ -74,11 +75,13 @@ const MENU_LAYOUT: MenuLayout = [
       "view.fit",
       ...ZOOM_PRESETS.map((zoom) => `view.zoom${zoom}` as const),
       "-",
+      ...LANGUAGES.map((language) => `language.${language}` as const),
+      "-",
       "view.stress",
     ],
   },
   {
-    label: "Tools",
+    label: "menu.tools",
     items: [
       ...TOOL_GROUPS.flatMap((group, i): (CommandId | "-")[] => [
         ...(i > 0 ? (["-"] as const) : []),
@@ -92,7 +95,7 @@ const MENU_LAYOUT: MenuLayout = [
     ],
   },
   {
-    label: "Layer",
+    label: "menu.layer",
     items: [
       "layer.new",
       "layer.duplicate",
@@ -107,7 +110,7 @@ const MENU_LAYOUT: MenuLayout = [
     ],
   },
   {
-    label: "Frame",
+    label: "menu.frame",
     items: [
       "frame.new",
       "frame.duplicate",
@@ -122,7 +125,7 @@ const MENU_LAYOUT: MenuLayout = [
 
 export function buildMenus(editor: Editor): Menu[] {
   return MENU_LAYOUT.map(({ label, items }) => ({
-    label,
+    label: t(label),
     entries: commandEntries(editor, items),
   }));
 }
@@ -139,7 +142,7 @@ export function commandEntries(
     const state = editor.commandState(item);
     return {
       key: item,
-      label: COMMANDS[item].label,
+      label: commandLabel(item),
       shortcut: editor.keymap.label(item),
       checked: state.checked,
       dimmed: !state.enabled,
@@ -176,7 +179,12 @@ export function layerContextMenu(
   rename: () => void,
 ): MenuEntry[] {
   return [
-    { key: "layer.rename", label: "Rename…", dimmed: false, run: rename },
+    {
+      key: "layer.rename",
+      label: t("menu.rename"),
+      dimmed: false,
+      run: rename,
+    },
     "separator",
     ...commandEntries(editor, LAYER_CONTEXT_ITEMS),
   ];
@@ -212,5 +220,6 @@ export function placeMenu(
 /** 버튼 툴팁. 단축키가 있으면 괄호로 붙인다. */
 export function commandTitle(editor: Editor, id: CommandId): string {
   const shortcut = editor.keymap.label(id);
-  return shortcut ? `${COMMANDS[id].label} (${shortcut})` : COMMANDS[id].label;
+  const label = commandLabel(id);
+  return shortcut ? `${label} (${shortcut})` : label;
 }

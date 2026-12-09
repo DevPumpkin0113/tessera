@@ -18,6 +18,7 @@ import { cssColor } from "./css";
 import { useContextMenu } from "./useContextMenu";
 import { commandTitle, layerContextMenu } from "./menus";
 import { useEditor } from "./useEditor";
+import { t } from "../i18n";
 
 /** 오른쪽 패널. 위는 색(선택기와 팔레트를 한 영역에), 아래는 레이어. */
 export function SidePanel() {
@@ -35,7 +36,7 @@ function ColorSection() {
   return (
     <section className="panel-section">
       <div className="section-header">
-        <h3>Color</h3>
+        <h3>{t("panel.color")}</h3>
       </div>
       <div className="color-pair">
         <SlotWell slot="foreground" />
@@ -60,13 +61,15 @@ function ColorSection() {
 /** 전경·배경색 칸. 누르면 색 선택기가 그 색을 바꾼다. */
 function SlotWell({ slot }: { slot: ColorSlot }) {
   const editor = useEditor();
-  const label = slot === "foreground" ? "Foreground" : "Background";
+  const label = t(
+    slot === "foreground" ? "color.foreground" : "color.background",
+  );
   return (
     <button
       type="button"
       className={`color-swatch checker ${slot} ${editor.editingSlot === slot ? "editing" : ""}`}
-      title={`${label} color (click to edit)`}
-      aria-label={`${label} color`}
+      title={label}
+      aria-label={label}
       aria-pressed={editor.editingSlot === slot}
       onMouseDown={(event) => event.preventDefault()}
       onClick={() => editor.setEditingSlot(slot)}
@@ -84,8 +87,12 @@ function Palette() {
     <>
       <div className="palette-tools">
         <span className="palette-count">
-          {palette.colors.length}{" "}
-          {palette.colors.length === 1 ? "color" : "colors"}
+          {t(
+            palette.colors.length === 1 ? "palette.oneColor" : "palette.colors",
+            {
+              count: palette.colors.length,
+            },
+          )}
         </span>
         <BarButton
           title={commandTitle(editor, "color.addToPalette")}
@@ -94,14 +101,14 @@ function Palette() {
           <IconPlus size={14} />
         </BarButton>
         <BarButton
-          title="Replace the selected color with the current color"
+          title={t("palette.replace")}
           disabled={palette.selected === null}
           onClick={() => editor.replacePaletteColor()}
         >
           <IconReplace size={14} />
         </BarButton>
         <BarButton
-          title="Remove the selected color"
+          title={t("palette.remove")}
           disabled={palette.selected === null}
           onClick={() => editor.removePaletteColor()}
         >
@@ -122,7 +129,7 @@ function Palette() {
             <div
               key={flash ? `${index}:${flash.id}` : index}
               className={`swatch checker ${role} ${palette.selected === index ? "selected" : ""} ${flash ? "flash" : ""}`}
-              title={`${toHex(color)} — left: foreground, right: background`}
+              title={toHex(color)}
               onPointerDown={(event) => {
                 if (event.button === MouseButton.Left)
                   editor.pickPaletteColor(index, "foreground");
@@ -149,7 +156,7 @@ function LayersSection() {
   return (
     <section className="panel-section layers">
       <div className="section-header">
-        <h3>Layers</h3>
+        <h3>{t("panel.layers")}</h3>
         <BarButton
           title={commandTitle(editor, "layer.new")}
           onClick={() => editor.addLayer()}
@@ -234,8 +241,8 @@ function LayerRow({
       <button
         type="button"
         className="eye-button"
-        title={visible ? "Hide layer" : "Show layer"}
-        aria-label={visible ? "Hide layer" : "Show layer"}
+        title={t(visible ? "layer.hide" : "layer.show")}
+        aria-label={t(visible ? "layer.hide" : "layer.show")}
         onMouseDown={(event) => event.preventDefault()}
         onPointerDown={(event) => event.stopPropagation()}
         onClick={() => editor.setLayerVisible(index, !visible)}
@@ -245,7 +252,7 @@ function LayerRow({
       {editing ? (
         <input
           className="option-input layer-name-input"
-          aria-label="Layer name"
+          aria-label={t("layer.name")}
           defaultValue={name}
           autoFocus
           onFocus={(event) => event.target.select()}
@@ -261,9 +268,7 @@ function LayerRow({
           }}
         />
       ) : (
-        <span className="layer-name" title="Double-click to rename">
-          {name}
-        </span>
+        <span className="layer-name">{name}</span>
       )}
     </div>
   );

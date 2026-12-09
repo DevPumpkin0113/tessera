@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { TOOL_LABELS } from "../editor/tools";
+import { toolLabel } from "../editor/tools";
 import { useEditor } from "./useEditor";
+import { t } from "../i18n";
 
 /** 측정값은 매 프레임 바뀌므로 상태 변경과 따로 이 간격으로 다시 읽는다. */
 const STATS_REFRESH_MS = 250;
@@ -36,12 +37,15 @@ export function StatusBar() {
       </span>
       <span>{editor.document.layer.name}</span>
       <span>
-        Frame {editor.document.activeFrame + 1}/{editor.document.frames.length}
+        {t("status.frame", {
+          current: editor.document.activeFrame + 1,
+          total: editor.document.frames.length,
+        })}
       </span>
-      <span>{TOOL_LABELS[editor.tool]}</span>
+      <span>{toolLabel(editor.tool)}</span>
       <span>{cursor}</span>
       <span>
-        {editor.viewport.zoom * 100}% (scale {scale})
+        {t("status.zoom", { percent: editor.viewport.zoom * 100, scale })}
       </span>
       <span className="status-stats">
         {s.fps.toFixed(0)} fps, worst {s.worstIntervalMs.toFixed(1)} ms · paint{" "}

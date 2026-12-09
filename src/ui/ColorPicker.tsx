@@ -8,6 +8,7 @@ import {
   rgbToHsv,
   toHex,
 } from "../core";
+import { t } from "../i18n";
 import { cssColor } from "./css";
 
 /**
@@ -105,10 +106,10 @@ function HexField({
   };
   return (
     <div className="hex-row">
-      <span>Hex</span>
+      <span>{t("color.hex")}</span>
       <input
         className={`option-input ${error ? "invalid" : ""}`}
-        aria-label="Hex color"
+        aria-label={t("color.hex")}
         autoComplete="off"
         spellCheck={false}
         value={text}
@@ -118,7 +119,9 @@ function HexField({
           if (event.key === "Enter") apply();
         }}
       />
-      <span className="alpha-value">A {color.a}</span>
+      <span className="alpha-value">
+        {t("color.alpha", { value: color.a })}
+      </span>
     </div>
   );
 }

@@ -24,7 +24,8 @@ import {
   type RegionSettings,
 } from "../editor/settings";
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE } from "../editor/text";
-import { isSelectionTool, TOOL_LABELS } from "../editor/tools";
+import { isSelectionTool, toolLabel } from "../editor/tools";
+import { t } from "../i18n";
 import { BarButton } from "./BarButton";
 import { commandTitle } from "./menus";
 import { useEditor } from "./useEditor";
@@ -44,7 +45,7 @@ export function ToolOptions() {
   const editor = useEditor();
   return (
     <div className="tool-options">
-      <span className="tool-name">{TOOL_LABELS[editor.tool]}</span>
+      <span className="tool-name">{toolLabel(editor.tool)}</span>
       <div className="separator" />
       {editor.hasFloating ? <FloatingOptions /> : <CurrentToolOptions />}
       <div className="spacer" />
@@ -91,16 +92,13 @@ function FloatingOptions() {
   return (
     <>
       <AngleOption />
-      <span className="hint">
-        Drag to move, handles to resize, outside a corner to rotate.
-      </span>
       <button
         type="button"
         className="text-button"
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => editor.run("edit.apply")}
       >
-        <IconCheck size={14} /> Apply
+        <IconCheck size={14} /> {t("option.apply")}
       </button>
       <button
         type="button"
@@ -108,7 +106,7 @@ function FloatingOptions() {
         onMouseDown={(e) => e.preventDefault()}
         onClick={() => editor.run("edit.cancel")}
       >
-        <IconX size={14} /> Cancel
+        <IconX size={14} /> {t("option.cancel")}
       </button>
     </>
   );
@@ -123,23 +121,12 @@ function CurrentToolOptions() {
       <>
         {tool === "magicWand" && <RegionOptions target="wand" />}
         {editor.hasSelection && <AngleOption />}
-        <span className="hint">
-          Shift adds, Alt subtracts. Drag inside the selection to move it.
-        </span>
       </>
     );
   }
   switch (tool) {
     case "move":
-      return (
-        <>
-          {editor.hasSelection && <AngleOption />}
-          <span className="hint">
-            Moves the selection, or the whole layer without one. Hold Ctrl in
-            other tools.
-          </span>
-        </>
-      );
+      return editor.hasSelection ? <AngleOption /> : null;
     case "fill":
       return (
         <>
@@ -154,7 +141,6 @@ function CurrentToolOptions() {
         <>
           <BrushOptions />
           <InkOptions />
-          <span className="hint">Shift snaps to 45°.</span>
         </>
       );
     case "rectangle":
@@ -164,11 +150,10 @@ function CurrentToolOptions() {
           <BrushOptions />
           <InkOptions />
           <Check
-            label="Filled"
+            label={t("option.filled")}
             checked={settings.shapeFilled}
             onChange={(shapeFilled) => editor.updateSettings({ shapeFilled })}
           />
-          <span className="hint">Shift keeps it square.</span>
         </>
       );
     case "text":
@@ -180,15 +165,12 @@ function CurrentToolOptions() {
           <BrushOptions />
           {tool === "pencil" && <InkOptions />}
           <Check
-            label="Pixel-perfect"
-            title="Removes L-shaped corners from freehand lines (1px brush only)"
+            label={t("option.pixelPerfect")}
+            title={t("option.pixelPerfectNote")}
             checked={settings.pixelPerfect}
             disabled={editor.brushFor(tool).size > 1}
             onChange={(pixelPerfect) => editor.updateSettings({ pixelPerfect })}
           />
-          <span className="hint">
-            Shift+click draws a line from the last point. Alt picks a color.
-          </span>
         </>
       );
     default:
@@ -207,11 +189,8 @@ function AngleOption() {
   };
   return (
     <>
-      <label
-        className="option-field"
-        title="Rotation in degrees, clockwise. Drag outside a corner handle to rotate; Shift snaps to 15°."
-      >
-        Angle
+      <label className="option-field">
+        {t("option.angle")}
         <input
           // 핸들로 돌리면 입력란도 새 값으로 다시 그린다.
           key={angle}
@@ -226,11 +205,8 @@ function AngleOption() {
           }}
         />
       </label>
-      <label
-        className="option-field"
-        title={ROTATION_TITLES[editor.settings.rotation]}
-      >
-        Rotation
+      <label className="option-field">
+        {t("option.rotation")}
         <select
           className="option-input"
           value={editor.settings.rotation}
@@ -243,12 +219,8 @@ function AngleOption() {
           }}
         >
           {ROTATION_ALGORITHMS.map((algorithm) => (
-            <option
-              key={algorithm}
-              value={algorithm}
-              title={ROTATION_TITLES[algorithm]}
-            >
-              {ROTATION_LABELS[algorithm]}
+            <option key={algorithm} value={algorithm}>
+              {t(`rotation.${algorithm}`)}
             </option>
           ))}
         </select>
@@ -257,17 +229,6 @@ function AngleOption() {
     </>
   );
 }
-
-const ROTATION_LABELS: Record<RotationAlgorithm, string> = {
-  fast: "Fast",
-  rotsprite: "RotSprite",
-};
-
-const ROTATION_TITLES: Record<RotationAlgorithm, string> = {
-  fast: "Nearest pixel. Quick, but lines can break near 45°",
-  rotsprite:
-    "Smooths edges at 8x before rotating. Cleaner lines, no new colors",
-};
 
 /** 붓 크기와 모양. 지우개는 자기 붓을, 나머지 붓 도구는 같은 붓을 바꾼다. */
 function BrushOptions() {
@@ -281,11 +242,8 @@ function BrushOptions() {
   };
   return (
     <>
-      <label
-        className="option-field"
-        title={`Brush size (${commandTitle(editor, "brush.smaller")} / ${commandTitle(editor, "brush.bigger")})`}
-      >
-        Size
+      <label className="option-field">
+        {t("option.size")}
         <input
           // 단축키로 크기가 바뀌면 입력란도 새 값으로 다시 그린다.
           key={`${tool === "eraser" ? "eraser" : "brush"}:${brush.size}`}
@@ -301,14 +259,14 @@ function BrushOptions() {
         />
       </label>
       <BarButton
-        title="Round brush"
+        title={t("option.roundBrush")}
         active={brush.shape === "circle"}
         onClick={() => editor.setBrush(tool, { shape: "circle" })}
       >
         <IconCircleFilled size={13} />
       </BarButton>
       <BarButton
-        title="Square brush"
+        title={t("option.squareBrush")}
         active={brush.shape === "square"}
         onClick={() => editor.setBrush(tool, { shape: "square" })}
       >
@@ -318,19 +276,6 @@ function BrushOptions() {
     </>
   );
 }
-
-const INK_LABELS: Record<InkMode, string> = {
-  simple: "Simple",
-  blend: "Blend",
-  lockAlpha: "Lock alpha",
-};
-
-const INK_TITLES: Record<InkMode, string> = {
-  simple: "Replace pixels with the color",
-  blend: "Composite the color over existing pixels",
-  lockAlpha:
-    "Change color only where pixels are not transparent, keeping alpha",
-};
 
 /** 잉크 방식과 불투명도. 연필·직선·도형·채우기가 함께 쓴다. */
 function InkOptions() {
@@ -346,8 +291,8 @@ function InkOptions() {
   };
   return (
     <>
-      <label className="option-field" title={INK_TITLES[ink.mode]}>
-        Ink
+      <label className="option-field">
+        {t("option.ink")}
         <select
           className="option-input"
           value={ink.mode}
@@ -360,14 +305,14 @@ function InkOptions() {
           }}
         >
           {INK_MODES.map((mode) => (
-            <option key={mode} value={mode} title={INK_TITLES[mode]}>
-              {INK_LABELS[mode]}
+            <option key={mode} value={mode}>
+              {t(`ink.${mode}`)}
             </option>
           ))}
         </select>
       </label>
-      <label className="option-field" title="Opacity of the color, 0 to 255">
-        Opacity
+      <label className="option-field">
+        {t("option.opacity")}
         <input
           key={`opacity:${ink.opacity}`}
           className="option-input number"
@@ -394,14 +339,12 @@ function EyedropperOptions() {
   return (
     <>
       <Check
-        label="All layers"
-        title="Pick the color you see instead of the current layer's pixel"
+        label={t("option.allLayers")}
         checked={options.sample === "merged"}
         onChange={(merged) => update({ sample: merged ? "merged" : "layer" })}
       />
       <Check
-        label="Pick transparent"
-        title="Transparent pixels set the color to transparent instead of being skipped"
+        label={t("option.pickTransparent")}
         checked={options.pickTransparent}
         onChange={(pickTransparent) => update({ pickTransparent })}
       />
@@ -426,11 +369,8 @@ function RegionOptions({ target }: { target: "fill" | "wand" }) {
   };
   return (
     <>
-      <label
-        className="option-field"
-        title="How far each channel (R, G, B, A) may differ, 0 to 255"
-      >
-        Tolerance
+      <label className="option-field">
+        {t("option.tolerance")}
         <input
           key={`${target}:${options.tolerance}`}
           className="option-input number"
@@ -445,20 +385,18 @@ function RegionOptions({ target }: { target: "fill" | "wand" }) {
         />
       </label>
       <Check
-        label="Contiguous"
+        label={t("option.contiguous")}
         checked={options.contiguous}
         onChange={(contiguous) => update({ contiguous })}
       />
       <Check
-        label="Diagonal"
-        title="Pixels touching only at corners count as connected"
+        label={t("option.diagonal")}
         checked={options.diagonal}
         disabled={!options.contiguous}
         onChange={(diagonal) => update({ diagonal })}
       />
       <Check
-        label="All layers"
-        title="Read colors from all visible layers instead of the current one"
+        label={t("option.allLayers")}
         checked={options.sample === "merged"}
         onChange={(merged) => update({ sample: merged ? "merged" : "layer" })}
       />
@@ -473,7 +411,7 @@ function TextOptions() {
     <>
       <input
         className="option-input text-value"
-        aria-label="Text"
+        aria-label={t("option.text")}
         value={text}
         onChange={(event) =>
           editor.updateSettings({ text: event.target.value })
@@ -481,7 +419,7 @@ function TextOptions() {
       />
       <input
         className="option-input font-name"
-        aria-label="Font"
+        aria-label={t("option.font")}
         list="text-fonts"
         value={textStyle.font}
         onChange={(event) =>
@@ -496,7 +434,7 @@ function TextOptions() {
         ))}
       </datalist>
       <label className="option-field">
-        Size
+        {t("option.size")}
         <input
           className="option-input number"
           type="number"
@@ -511,7 +449,6 @@ function TextOptions() {
           }}
         />
       </label>
-      <span className="hint">Click the canvas to place it.</span>
     </>
   );
 }
