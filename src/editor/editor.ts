@@ -42,6 +42,7 @@ import {
   type AppSettings,
   defaultSettings,
   parseSettings,
+  type RegionSettings,
   RIGHT_CLICK_MODES,
   type RightClickMode,
   serializeSettings,
@@ -1077,13 +1078,7 @@ export class Editor {
       case "lasso":
         return { kind: "lasso", points: [pos], mode, button };
       case "magicWand": {
-        const region = sameColorRegion(
-          this.document.activeCel(),
-          this.document.width,
-          this.document.height,
-          pos,
-          this.settings.wandContiguous,
-        );
+        const region = this.regionAt(pos, this.settings.wand);
         this.applySelection(region, mode);
         return null;
       }
@@ -1260,17 +1255,25 @@ export class Editor {
     }
   }
 
+  /** 채우기·자동 선택이 고르는 영역. 결과는 현재 레이어에 쓰지만 색은 설정에 따라 합친 그림에서 읽을 수 있다. */
+  private regionAt(pos: PixelPos, options: RegionSettings): Mask {
+    const document = this.document;
+    const image =
+      options.sample === "merged"
+        ? compositeFrame(document, document.activeFrame)
+        : document.activeCel();
+    return sameColorRegion(image, document.width, document.height, pos, {
+      contiguous: options.contiguous,
+      tolerance: options.tolerance,
+      connectivity: options.diagonal ? 8 : 4,
+    });
+  }
+
   private fill(pos: PixelPos, color: Rgba): void {
     if (!this.document.contains(pos)) {
       return;
     }
-    const region = sameColorRegion(
-      this.document.activeCel(),
-      this.document.width,
-      this.document.height,
-      pos,
-      this.settings.fillContiguous,
-    );
+    const region = this.regionAt(pos, this.settings.fill);
     const bounds = region.bounds();
     if (!bounds) {
       return;

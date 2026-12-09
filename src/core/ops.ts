@@ -25,6 +25,7 @@ import {
   ellipsePoints,
   linePoints,
   rectanglePoints,
+  MAX_TOLERANCE,
   sameColorRegion,
 } from "./raster";
 
@@ -80,6 +81,10 @@ export type Op =
       at: Point;
       color: ColorSpec;
       contiguous?: boolean;
+      /** 채널마다 허용하는 차이(0~255). */
+      tolerance?: number;
+      /** 대각선으로 붙은 픽셀까지 잇는다. */
+      diagonal?: boolean;
     } & Target)
   | ({
       op: "grid";
@@ -196,6 +201,18 @@ function text(value: unknown, field: string): string {
     throw new Error(`${field} must be a non-empty string`);
   }
   return value;
+}
+
+function tolerance(value: unknown): number {
+  if (value === undefined) return 0;
+  if (
+    !Number.isInteger(value) ||
+    (value as number) < 0 ||
+    (value as number) > MAX_TOLERANCE
+  ) {
+    throw new Error(`tolerance must be an integer 0..${MAX_TOLERANCE}`);
+  }
+  return value as number;
 }
 
 function brush(value: unknown): Brush {
@@ -335,7 +352,11 @@ function applyOp(workspace: Workspace, op: Op): void {
         document.width,
         document.height,
         at,
-        bool(op.contiguous, "contiguous", true),
+        {
+          contiguous: bool(op.contiguous, "contiguous", true),
+          tolerance: tolerance(op.tolerance),
+          connectivity: bool(op.diagonal, "diagonal", false) ? 8 : 4,
+        },
       );
       paint(document, maskPoints(region), color(op.color));
       return;

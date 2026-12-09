@@ -1,6 +1,5 @@
 /** 도형과 채우기 영역 계산. 모두 캔버스 픽셀 좌표 목록이나 `Mask`를 돌려준다. */
 
-import { packColor } from "./color";
 import { line, type PixelPos } from "./geometry";
 import { type PixelImage } from "./image";
 import { Mask } from "./mask";
@@ -138,47 +137,89 @@ function unique(points: readonly PixelPos[]): PixelPos[] {
   });
 }
 
+/** 채우기·자동 선택이 같은 색 영역을 고르는 방법. */
+export interface RegionOptions {
+  /** 이어진 부분만(아니면 캔버스 전체에서 같은 색). */
+  contiguous: boolean;
+  /** 허용 오차: 채널(R·G·B·A)마다 차이가 이 값 이하면 같은 색으로 본다. 0이면 정확히 같은 색만. */
+  tolerance?: number;
+  /** 이어짐 판단: 4는 상하좌우, 8은 대각선까지. */
+  connectivity?: 4 | 8;
+}
+
+export const MAX_TOLERANCE = 255;
+
 /**
- * `start`와 색이 같은 픽셀 영역. `contiguous`면 상하좌우로 이어진 부분만, 아니면 캔버스 전체에서 고른다.
- * `image`가 `null`이면 빈(투명) 이미지로 본다. 채우기와 자동 선택이 쓴다.
+ * `start`와 색이 같은(허용 오차 안) 픽셀 영역. `image`가 `null`이면 빈(투명) 이미지로 본다.
+ * 완전히 투명한 픽셀끼리는 RGB 값과 상관없이 같은 색으로 본다.
  */
 export function sameColorRegion(
   image: PixelImage | null,
   width: number,
   height: number,
   start: PixelPos,
-  contiguous: boolean,
+  options: RegionOptions,
 ): Mask {
   const mask = new Mask(width, height);
   if (start.x < 0 || start.y < 0 || start.x >= width || start.y >= height) {
     return mask;
   }
-  const colorAt = (index: number) => (image ? packColor(image.at(index)) : 0);
-  const target = colorAt(start.y * width + start.x);
-  if (!contiguous) {
+  const tolerance = options.tolerance ?? 0;
+  const data = image?.data ?? null;
+  const startIndex = start.y * width + start.x;
+  const s = startIndex * 4;
+  const [tr, tg, tb, ta] = data
+    ? [data[s], data[s + 1], data[s + 2], data[s + 3]]
+    : [0, 0, 0, 0];
+  // 큰 캔버스에서 픽셀마다 불리므로 배열을 만들지 않고 바로 읽는다.
+  const matches = (index: number) => {
+    if (!data) return true;
+    const i = index * 4;
+    const a = data[i + 3];
+    if (a === 0 && ta === 0) return true;
+    return (
+      Math.abs(data[i] - tr) <= tolerance &&
+      Math.abs(data[i + 1] - tg) <= tolerance &&
+      Math.abs(data[i + 2] - tb) <= tolerance &&
+      Math.abs(a - ta) <= tolerance
+    );
+  };
+  if (!options.contiguous) {
     for (let i = 0; i < width * height; i++) {
-      if (colorAt(i) === target) mask.bits[i] = 1;
+      if (matches(i)) mask.bits[i] = 1;
     }
     return mask;
   }
-  const stack = [start.y * width + start.x];
-  mask.bits[stack[0]] = 1;
+  const steps =
+    options.connectivity === 8
+      ? [
+          [-1, 0],
+          [1, 0],
+          [0, -1],
+          [0, 1],
+          [-1, -1],
+          [1, -1],
+          [-1, 1],
+          [1, 1],
+        ]
+      : [
+          [-1, 0],
+          [1, 0],
+          [0, -1],
+          [0, 1],
+        ];
+  const stack = [startIndex];
+  mask.bits[startIndex] = 1;
   while (stack.length > 0) {
     const index = stack.pop()!;
     const x = index % width;
-    const neighbors = [
-      x > 0 ? index - 1 : -1,
-      x < width - 1 ? index + 1 : -1,
-      index - width,
-      index + width,
-    ];
-    for (const next of neighbors) {
-      if (
-        next >= 0 &&
-        next < width * height &&
-        !mask.bits[next] &&
-        colorAt(next) === target
-      ) {
+    const y = (index - x) / width;
+    for (const [dx, dy] of steps) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+      const next = ny * width + nx;
+      if (!mask.bits[next] && matches(next)) {
         mask.bits[next] = 1;
         stack.push(next);
       }

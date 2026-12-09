@@ -53,6 +53,7 @@ later ops. Each op is one undo step in the app.
   {"op":"rect","from":[1,1],"to":[6,4],"color":"#000","filled":true}
   {"op":"ellipse","from":[8,8],"to":[15,15],"color":8,"filled":true}
   {"op":"fill","at":[3,3],"color":"#29adff","contiguous":true}
+      fill also takes "tolerance" (0..255 per channel) and "diagonal".
       pixels, line, rect and ellipse take "brush": a size (round) or
       {"size":3,"shape":"square"}; default 1 pixel.
   {"op":"grid","at":[0,0],"rows":["..rr..",".rrrr."],"legend":{"r":"#ff004d"}}

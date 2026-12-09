@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BLACK } from "./color";
+import { BLACK, rgba } from "./color";
 import { PixelImage } from "./image";
 import {
   constrainLine,
@@ -69,12 +69,24 @@ describe("sameColorRegion", () => {
   image.setAt(1, BLACK);
 
   it("stops at different colors when contiguous", () => {
-    const mask = sameColorRegion(image, 4, 1, { x: 0, y: 0 }, true);
+    const mask = sameColorRegion(
+      image,
+      4,
+      1,
+      { x: 0, y: 0 },
+      { contiguous: true },
+    );
     expect(mask.bounds()).toEqual({ x: 0, y: 0, width: 1, height: 1 });
   });
 
   it("selects every match otherwise", () => {
-    const mask = sameColorRegion(image, 4, 1, { x: 0, y: 0 }, false);
+    const mask = sameColorRegion(
+      image,
+      4,
+      1,
+      { x: 0, y: 0 },
+      { contiguous: false },
+    );
     expect([0, 1, 2, 3].map((x) => mask.has(x, 0))).toEqual([
       true,
       false,
@@ -83,8 +95,61 @@ describe("sameColorRegion", () => {
     ]);
   });
 
+  it("accepts colors within the tolerance", () => {
+    const shades = new PixelImage(3, 1);
+    shades.setAt(0, rgba(100, 100, 100));
+    shades.setAt(1, rgba(110, 95, 100));
+    shades.setAt(2, rgba(130, 100, 100));
+    const pick = (tolerance: number) => {
+      const mask = sameColorRegion(
+        shades,
+        3,
+        1,
+        { x: 0, y: 0 },
+        {
+          contiguous: true,
+          tolerance,
+        },
+      );
+      return [0, 1, 2].map((x) => mask.has(x, 0));
+    };
+    expect(pick(0)).toEqual([true, false, false]);
+    expect(pick(10)).toEqual([true, true, false]);
+    expect(pick(30)).toEqual([true, true, true]);
+  });
+
+  it("follows diagonals with 8-connectivity", () => {
+    // 대각선으로만 붙은 두 검은 픽셀.
+    const image = new PixelImage(2, 2);
+    image.setAt(0, BLACK);
+    image.setAt(3, BLACK);
+    const count = (connectivity: 4 | 8) =>
+      [0, 1, 2, 3].filter((i) =>
+        sameColorRegion(
+          image,
+          2,
+          2,
+          { x: 0, y: 0 },
+          {
+            contiguous: true,
+            connectivity,
+          },
+        ).has(i % 2, Math.floor(i / 2)),
+      ).length;
+    expect(count(4)).toBe(1);
+    expect(count(8)).toBe(2);
+  });
+
   it("treats a missing cel as transparent", () => {
-    expect(sameColorRegion(null, 3, 3, { x: 1, y: 1 }, true).bounds()).toEqual({
+    expect(
+      sameColorRegion(
+        null,
+        3,
+        3,
+        { x: 1, y: 1 },
+        { contiguous: true },
+      ).bounds(),
+    ).toEqual({
       x: 0,
       y: 0,
       width: 3,

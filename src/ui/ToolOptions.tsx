@@ -9,7 +9,8 @@ import {
   IconX,
   IconZoomScan,
 } from "@tabler/icons-react";
-import { MAX_BRUSH_SIZE, MIN_BRUSH_SIZE } from "../core";
+import { MAX_BRUSH_SIZE, MAX_TOLERANCE, MIN_BRUSH_SIZE } from "../core";
+import { type RegionSettings } from "../editor/settings";
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE } from "../editor/text";
 import { isSelectionTool, TOOL_LABELS } from "../editor/tools";
 import { BarButton } from "./BarButton";
@@ -105,15 +106,7 @@ function CurrentToolOptions() {
   if (isSelectionTool(tool)) {
     return (
       <>
-        {tool === "magicWand" && (
-          <Check
-            label="Contiguous"
-            checked={settings.wandContiguous}
-            onChange={(wandContiguous) =>
-              editor.updateSettings({ wandContiguous })
-            }
-          />
-        )}
+        {tool === "magicWand" && <RegionOptions target="wand" />}
         <span className="hint">
           Shift adds, Alt subtracts. Drag inside the selection to move it.
         </span>
@@ -122,15 +115,7 @@ function CurrentToolOptions() {
   }
   switch (tool) {
     case "fill":
-      return (
-        <Check
-          label="Contiguous"
-          checked={settings.fillContiguous}
-          onChange={(fillContiguous) =>
-            editor.updateSettings({ fillContiguous })
-          }
-        />
-      );
+      return <RegionOptions target="fill" />;
     case "line":
       return (
         <>
@@ -221,6 +206,63 @@ function BrushOptions() {
         <IconSquareFilled size={13} />
       </BarButton>
       <div className="separator" />
+    </>
+  );
+}
+
+/** 채우기·자동 선택이 같은 색 영역을 고르는 방법. */
+function RegionOptions({ target }: { target: "fill" | "wand" }) {
+  const editor = useEditor();
+  const options = editor.settings[target];
+  const update = (change: Partial<RegionSettings>) =>
+    editor.updateSettings({ [target]: { ...options, ...change } });
+  const commitTolerance = (input: HTMLInputElement) => {
+    const value = Number(input.value);
+    if (Number.isFinite(value)) {
+      update({
+        tolerance: Math.min(MAX_TOLERANCE, Math.max(0, Math.round(value))),
+      });
+    }
+    input.value = String(editor.settings[target].tolerance);
+  };
+  return (
+    <>
+      <label
+        className="option-field"
+        title="How far each channel (R, G, B, A) may differ, 0 to 255"
+      >
+        Tolerance
+        <input
+          key={`${target}:${options.tolerance}`}
+          className="option-input number"
+          type="number"
+          min={0}
+          max={MAX_TOLERANCE}
+          defaultValue={options.tolerance}
+          onBlur={(event) => commitTolerance(event.currentTarget)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+        />
+      </label>
+      <Check
+        label="Contiguous"
+        checked={options.contiguous}
+        onChange={(contiguous) => update({ contiguous })}
+      />
+      <Check
+        label="Diagonal"
+        title="Pixels touching only at corners count as connected"
+        checked={options.diagonal}
+        disabled={!options.contiguous}
+        onChange={(diagonal) => update({ diagonal })}
+      />
+      <Check
+        label="All layers"
+        title="Read colors from all visible layers instead of the current one"
+        checked={options.sample === "merged"}
+        onChange={(merged) => update({ sample: merged ? "merged" : "layer" })}
+      />
     </>
   );
 }

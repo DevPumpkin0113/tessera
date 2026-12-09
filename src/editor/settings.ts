@@ -3,7 +3,12 @@
  * 단축키는 사람이 직접 고치는 `keymap.json`에 따로 둔다.
  */
 
-import { type Brush, BRUSH_SHAPES, clampBrushSize } from "../core";
+import {
+  type Brush,
+  BRUSH_SHAPES,
+  clampBrushSize,
+  MAX_TOLERANCE,
+} from "../core";
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE, type TextStyle } from "./text";
 
 /** 그리는 도구에서 오른쪽 버튼이 하는 일. */
@@ -29,21 +34,42 @@ export interface ToolSettings {
   pixelPerfect: boolean;
   /** 사각형·타원을 채워서 그린다. */
   shapeFilled: boolean;
-  /** 채우기: 이어진 같은 색만(아니면 캔버스 전체의 같은 색). */
-  fillContiguous: boolean;
-  /** 자동 선택: 이어진 같은 색만. */
-  wandContiguous: boolean;
+  /** 채우기가 칠할 영역을 고르는 방법. */
+  fill: RegionSettings;
+  /** 자동 선택이 영역을 고르는 방법. */
+  wand: RegionSettings;
   text: string;
   textStyle: TextStyle;
 }
+
+export const REGION_SAMPLES = ["layer", "merged"] as const;
+/** 색을 읽을 곳: 현재 레이어, 또는 보이는 레이어를 합친 그림. */
+export type RegionSample = (typeof REGION_SAMPLES)[number];
+
+export interface RegionSettings {
+  /** 이어진 같은 색만(아니면 캔버스 전체의 같은 색). */
+  contiguous: boolean;
+  /** 채널마다 허용하는 차이(0~255). */
+  tolerance: number;
+  /** 대각선으로 붙은 픽셀도 이어진 것으로 본다. */
+  diagonal: boolean;
+  sample: RegionSample;
+}
+
+const DEFAULT_REGION: RegionSettings = {
+  contiguous: true,
+  tolerance: 0,
+  diagonal: false,
+  sample: "layer",
+};
 
 export const DEFAULT_TOOL_SETTINGS: ToolSettings = {
   brush: { size: 1, shape: "circle" },
   eraserBrush: { size: 1, shape: "circle" },
   pixelPerfect: false,
   shapeFilled: false,
-  fillContiguous: true,
-  wandContiguous: true,
+  fill: DEFAULT_REGION,
+  wand: DEFAULT_REGION,
   text: "Text",
   textStyle: { font: "monospace", size: 12 },
 };
@@ -104,14 +130,31 @@ const brush: Reader<Brush> = (value) => {
   return shape && size !== undefined ? { size, shape } : undefined;
 };
 
+/** 빠진 항목은 기본값으로 채우고, 틀린 항목이 하나라도 있으면 통째로 버린다. */
+const region: Reader<RegionSettings> = (value) => {
+  if (!isObject(value)) return undefined;
+  const read = {
+    contiguous: bool(value.contiguous ?? DEFAULT_REGION.contiguous),
+    tolerance: clamped(
+      0,
+      MAX_TOLERANCE,
+    )(value.tolerance ?? DEFAULT_REGION.tolerance),
+    diagonal: bool(value.diagonal ?? DEFAULT_REGION.diagonal),
+    sample: oneOf(REGION_SAMPLES)(value.sample ?? DEFAULT_REGION.sample),
+  };
+  return Object.values(read).every((v) => v !== undefined)
+    ? (read as RegionSettings)
+    : undefined;
+};
+
 /** 도구 옵션 항목마다 읽는 방법. 새 옵션은 `ToolSettings`, 기본값, 여기에 함께 더한다. */
 const TOOL_READERS: { [K in keyof ToolSettings]: Reader<ToolSettings[K]> } = {
   brush,
   eraserBrush: brush,
   pixelPerfect: bool,
   shapeFilled: bool,
-  fillContiguous: bool,
-  wandContiguous: bool,
+  fill: region,
+  wand: region,
   text: text(MAX_TEXT_LENGTH),
   textStyle,
 };

@@ -29,7 +29,8 @@ describe("settings", () => {
     const { settings, problems } = parseSettings({
       tools: {
         shapeFilled: true,
-        fillContiguous: "yes",
+        fill: { tolerance: 300, diagonal: true },
+        wand: { contiguous: "yes" },
         textStyle: { font: "serif", size: 20 },
         brush: { size: 100, shape: "square" },
         eraserBrush: 3,
@@ -37,13 +38,20 @@ describe("settings", () => {
       },
     });
     expect(settings.tools.shapeFilled).toBe(true);
-    expect(settings.tools.fillContiguous).toBe(true);
+    // 빠진 항목은 기본값, 범위 밖 허용 오차는 최대값.
+    expect(settings.tools.fill).toEqual({
+      contiguous: true,
+      tolerance: 255,
+      diagonal: true,
+      sample: "layer",
+    });
+    expect(settings.tools.wand.contiguous).toBe(true);
     expect(settings.tools.textStyle).toEqual({ font: "serif", size: 20 });
     // 범위 밖 크기는 최대값으로 맞춰 읽는다.
     expect(settings.tools.brush).toEqual({ size: 64, shape: "square" });
     expect(settings.tools.eraserBrush).toEqual({ size: 1, shape: "circle" });
     expect(problems).toEqual([
-      "invalid tool setting: fillContiguous",
+      "invalid tool setting: wand",
       "invalid tool setting: eraserBrush",
       "unknown tool setting: unknown",
     ]);
