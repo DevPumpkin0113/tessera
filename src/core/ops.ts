@@ -20,7 +20,8 @@ import {
 import { parseHex, type Rgba } from "./color";
 import { clampDuration, type Document, MAX_LAYER_OPACITY } from "./document";
 import { type PixelPos } from "./geometry";
-import { PixelImage } from "./image";
+import { MAX_IMAGE_SIDE, PixelImage } from "./image";
+import { isoBoxFaces, type IsoSize, isoTilePoints } from "./iso";
 import {
   ellipsePoints,
   linePoints,
@@ -49,6 +50,11 @@ interface Target {
   layer?: LayerRef;
   frame?: number;
 }
+
+/** 아이소 마름모 크기. 숫자 하나면 너비이고 높이는 그 절반(2:1). */
+type IsoSizeSpec = number | readonly [number, number];
+/** 아이소 마름모의 가장 작은 너비·높이. */
+const MIN_ISO_SIDE = 2;
 
 /** 붓. 숫자 하나면 원 모양 그 크기. 없으면 1픽셀. */
 type BrushSpec = number | { size: number; shape?: BrushShape };
@@ -91,6 +97,24 @@ export type Op =
       at?: Point;
       rows: string[];
       legend: Record<string, ColorSpec>;
+    } & Target)
+  | ({
+      op: "isoTile";
+      at: Point;
+      size: IsoSizeSpec;
+      color: ColorSpec;
+      filled?: boolean;
+    } & Target)
+  | ({
+      op: "isoBox";
+      at: Point;
+      size: IsoSizeSpec;
+      /** 옆면 높이(픽셀). */
+      depth: number;
+      top: ColorSpec;
+      left: ColorSpec;
+      right: ColorSpec;
+      outline?: ColorSpec;
     } & Target)
   | ({ op: "clear" } & Target)
   | ({ op: "shift"; dx: number; dy: number; wrap?: boolean } & Target)
@@ -147,6 +171,8 @@ export const OP_NAMES: readonly OpName[] = [
   "ellipse",
   "fill",
   "grid",
+  "isoTile",
+  "isoBox",
   "clear",
   "shift",
   "copyCel",
@@ -237,6 +263,27 @@ function brush(value: unknown): Brush {
     throw new Error(`brush shape must be ${BRUSH_SHAPES.join(" or ")}`);
   }
   return { size: size as number, shape: shape as BrushShape };
+}
+
+function isoSize(value: unknown): IsoSize {
+  const [width, height] =
+    typeof value === "number"
+      ? [value, Math.floor(value / 2)]
+      : Array.isArray(value) && value.length === 2
+        ? value
+        : [NaN, NaN];
+  for (const side of [width, height]) {
+    if (
+      !Number.isInteger(side) ||
+      (side as number) < MIN_ISO_SIDE ||
+      (side as number) > MAX_IMAGE_SIDE
+    ) {
+      throw new Error(
+        `size must be a width or [width, height], integers ${MIN_ISO_SIDE}..${MAX_IMAGE_SIDE}`,
+      );
+    }
+  }
+  return { width: width as number, height: height as number };
 }
 
 function bool(value: unknown, field: string, fallback: boolean): boolean {
@@ -367,6 +414,44 @@ function applyOp(workspace: Workspace, op: Op): void {
       selectTarget(document, op);
       drawGrid(workspace, op);
       return;
+    case "isoTile":
+      selectTarget(document, op);
+      paint(
+        document,
+        isoTilePoints(
+          point(op.at, "at"),
+          isoSize(op.size),
+          bool(op.filled, "filled", false),
+        ),
+        color(op.color),
+      );
+      return;
+    case "isoBox": {
+      selectTarget(document, op);
+      const depth = integer(op.depth, "depth");
+      if (depth < 0 || depth > MAX_IMAGE_SIDE) {
+        throw new Error(`depth must be 0..${MAX_IMAGE_SIDE}`);
+      }
+      const colors = {
+        top: color(op.top),
+        left: color(op.left),
+        right: color(op.right),
+        outline: op.outline === undefined ? null : color(op.outline),
+      };
+      const faces = isoBoxFaces(
+        point(op.at, "at"),
+        isoSize(op.size),
+        depth,
+        colors.outline !== null,
+      );
+      const pixels: [PixelPos, Rgba][] = [];
+      for (const [face, points] of faces) {
+        const faceColor = colors[face];
+        if (faceColor) for (const pos of points) pixels.push([pos, faceColor]);
+      }
+      paintColored(document, pixels);
+      return;
+    }
     case "clear":
       selectTarget(document, op);
       paint(document, celPoints(document), TRANSPARENT);
@@ -547,7 +632,11 @@ function drawGrid(workspace: Workspace, op: Extract<Op, { op: "grid" }>): void {
       }
     });
   });
-  const { document } = workspace;
+  paintColored(workspace.document, pixels);
+}
+
+/** 픽셀마다 다른 색으로 한 실행 취소 단계에 칠한다. 캔버스 밖 점은 건너뛴다. */
+function paintColored(document: Document, pixels: [PixelPos, Rgba][]) {
   document.beginEdit();
   for (const [pos, color] of pixels) {
     if (document.contains(pos)) document.setPixel(pos, color, false);

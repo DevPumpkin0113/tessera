@@ -7,6 +7,7 @@ export * from "./geometry";
 export { type Edit, MAX_EDITS } from "./history";
 export * from "./image";
 export * from "./ink";
+export * from "./iso";
 export * from "./mask";
 export * from "./ops";
 export * from "./package";

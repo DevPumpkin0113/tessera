@@ -65,6 +65,33 @@ describe("applyOps", () => {
     expect(pixel(ws, 2, 2)?.a).toBe(0);
   });
 
+  it("draws iso tiles and boxes", () => {
+    const ws = workspace(16, 16);
+    applyOps(ws, [
+      { op: "isoTile", at: [0, 0], size: 8, color: 0, filled: true },
+      {
+        op: "isoBox",
+        at: [8, 4],
+        size: [8, 4],
+        depth: 3,
+        top: 1,
+        left: "#00ff00",
+        right: "#ffff00",
+        outline: "#000000",
+      },
+    ]);
+    expect(pixel(ws, 3, 0)).toEqual(RED);
+    expect(pixel(ws, 0, 0)?.a ?? 0).toBe(0);
+    // 상자 위 면 가운데, 왼쪽·오른쪽 옆면 안쪽, 외곽선.
+    expect(pixel(ws, 11, 6)).toEqual(BLUE);
+    expect(pixel(ws, 10, 8)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
+    expect(pixel(ws, 13, 8)).toEqual({ r: 255, g: 255, b: 0, a: 255 });
+    expect(pixel(ws, 11, 4)).toEqual({ r: 0, g: 0, b: 0, a: 255 });
+    expect(() =>
+      applyOps(ws, [{ op: "isoTile", at: [0, 0], size: 1, color: 0 }]),
+    ).toThrow(/size must be/);
+  });
+
   it("builds layers and frames, copies and shifts cels", () => {
     const ws = workspace(4, 1);
     applyOps(ws, [

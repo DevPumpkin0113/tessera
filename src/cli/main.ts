@@ -59,6 +59,16 @@ later ops. Each op is one undo step in the app.
   {"op":"grid","at":[0,0],"rows":["..rr..",".rrrr."],"legend":{"r":"#ff004d"}}
       '.' and ' ' are skipped unless the legend maps them; map a char to
       "transparent" to erase.
+  {"op":"isoTile","at":[0,0],"size":32,"color":3,"filled":true}
+      Quarter-view (isometric) diamond in the box at "at" with "size" width
+      (height = width/2) or [w,h]. Even widths give clean 2-pixel steps, and
+      neighbouring tiles at (±w/2, ±h/2) meet with no gaps or overlap; tile
+      (i,j) of a map goes at origin + ((i-j)*w/2, (i+j)*h/2).
+  {"op":"isoBox","at":[0,0],"size":32,"depth":12,"top":"#9adf6b",
+   "left":"#5a9e3a","right":"#3d6b28","outline":"#1a1c2c"}
+      Isometric block: the top diamond as in isoTile, side faces "depth"
+      pixels tall below it (total height h + depth). "outline" is optional.
+      Draw a map back to front (increasing i+j) so nearer blocks cover.
   {"op":"clear"}                         erase the current cel
   {"op":"shift","dx":1,"dy":0,"wrap":false}
   {"op":"copyCel","from":{"layer":0,"frame":0},"frame":3}
