@@ -178,6 +178,7 @@ export const ko: Messages = {
   "notice.paletteAdded": "{color}을(를) 팔레트 #{index}에 추가했습니다",
   "notice.paletteExists": "{color}은(는) 이미 팔레트에 있습니다(#{index})",
   "notice.paletteFull": "팔레트가 가득 찼습니다({max}색)",
+  "notice.agentEdited": "에이전트가 편집 명령 {count}개를 적용했습니다",
 
   "dialog.save": "저장",
   "dialog.dontSave": "저장 안 함",

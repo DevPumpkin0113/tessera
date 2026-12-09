@@ -536,6 +536,26 @@ export class Document {
     return edit !== null;
   }
 
+  /**
+   * `run` 안의 편집을 실행 취소 한 단계로 묶는다. 에이전트가 보낸 명령 묶음처럼 여러 편집을 한 번에 되돌리게 한다.
+   * `run`이 던지면 그 안에서 한 편집을 모두 되돌리고 다시 던진다.
+   */
+  group<T>(run: () => T): T {
+    this.history.beginGroup();
+    try {
+      const result = run();
+      this.history.endGroup();
+      return result;
+    } catch (error) {
+      this.revertPending();
+      this.endEdit();
+      const edits = this.history.cancelGroup();
+      [...edits].reverse().forEach((edit) => edit.undo());
+      this.changed();
+      throw error;
+    }
+  }
+
   /** 저장한 뒤로 바뀌었는지. 실행 취소로 저장 시점에 돌아오면 다시 `false`가 된다. */
   isModified(): boolean {
     return this.history.isModified();

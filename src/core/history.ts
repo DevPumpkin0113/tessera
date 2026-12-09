@@ -21,8 +21,14 @@ export class History {
   private savedTop: number | null = null;
   /** 저장 시점의 편집을 기록 한도 때문에 버렸으면 다시 그 상태로 돌아올 수 없다. */
   private savedDropped = false;
+  /** 묶는 중이면 들어온 편집을 모아 두었다가 `endGroup`에서 한 단계로 넣는다. */
+  private group: Edit[] | null = null;
 
   push(edit: Edit): void {
+    if (this.group) {
+      this.group.push(edit);
+      return;
+    }
     this.nextId += 1;
     this.undoStack.push({ id: this.nextId, edit });
     this.redoStack = [];
@@ -33,6 +39,34 @@ export class History {
         this.savedDropped = true;
       }
     }
+  }
+
+  /** 이후 `push`를 모은다. 묶음은 겹쳐 열 수 없다. */
+  beginGroup(): void {
+    if (this.group) throw new Error("edit group already open");
+    this.group = [];
+  }
+
+  /** 모은 편집을 실행 취소 한 단계로 넣는다. 모은 것이 없으면 아무것도 넣지 않는다. */
+  endGroup(): void {
+    const edits = this.group ?? [];
+    this.group = null;
+    if (edits.length === 0) return;
+    this.push(
+      edits.length === 1
+        ? edits[0]
+        : {
+            undo: () => [...edits].reverse().forEach((edit) => edit.undo()),
+            redo: () => edits.forEach((edit) => edit.redo()),
+          },
+    );
+  }
+
+  /** 묶음을 기록하지 않고 닫는다. 이미 적용된 편집을 돌려주니 되돌리는 것은 호출한 쪽이 한다. */
+  cancelGroup(): Edit[] {
+    const edits = this.group ?? [];
+    this.group = null;
+    return edits;
   }
 
   canUndo(): boolean {

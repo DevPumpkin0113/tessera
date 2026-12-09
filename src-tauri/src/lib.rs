@@ -2,6 +2,7 @@ mod aseprite;
 mod dev_build;
 mod file;
 pub mod io_tool;
+mod live;
 mod options;
 mod sprite;
 mod update;
@@ -157,6 +158,10 @@ pub fn run() {
             if cfg!(debug_assertions) {
                 dev_build::mark_window(app);
             }
+            // 에이전트 연결이 안 돼도 편집기는 쓸 수 있어야 하므로 알리기만 한다.
+            if let Err(error) = live::start(app.handle()) {
+                eprintln!("live server not started: {error}");
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -169,10 +174,16 @@ pub fn run() {
             write_config,
             finish_bench,
             update_status,
-            install_update
+            install_update,
+            live::live_reply
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tessera");
+        .build(tauri::generate_context!())
+        .expect("error while building tessera")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                live::stop(app);
+            }
+        });
 }
 
 #[cfg(test)]

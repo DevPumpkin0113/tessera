@@ -176,6 +176,7 @@ export const en = {
   "notice.paletteAdded": "Added {color} to palette #{index}",
   "notice.paletteExists": "{color} is already in the palette (#{index})",
   "notice.paletteFull": "Palette is full ({max} colors)",
+  "notice.agentEdited": "Agent applied {count} edit ops",
 
   "dialog.save": "Save",
   "dialog.dontSave": "Don't Save",

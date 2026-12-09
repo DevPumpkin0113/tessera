@@ -1,6 +1,7 @@
 /** 편집기 상태와 조작. 화면(React)은 이 상태를 읽고, 입력은 여기 메서드로 넘긴다. */
 
 import {
+  applyOps,
   BLACK,
   type Brush,
   brushMask,
@@ -15,6 +16,7 @@ import {
   cropMask,
   Document,
   documentFromSprite,
+  encodeSpritePackage,
   ellipsePoints,
   type FlipAxis,
   flipShaped,
@@ -1304,6 +1306,47 @@ export class Editor {
     this.commitFloating();
   }
 
+  // ---- 에이전트 편집(`live.ts`) ----
+
+  /** 사람이 획을 긋거나 파일 대화상자를 연 중이 아니다. 에이전트 명령은 이때만 적용한다. */
+  get idleForAgent(): boolean {
+    return this.drag === null && !this.document.isEditing() && !this.busy;
+  }
+
+  /**
+   * 에이전트가 보낸 편집 명령(`core/ops.ts`)을 실행 취소 한 단계로 적용한다.
+   * 하나라도 틀리면 아무것도 바꾸지 않고 던진다. 사람이 보던 레이어·프레임은 그대로 둔다.
+   */
+  applyAgentOps(ops: readonly unknown[]): string[] {
+    this.commitFloating();
+    const document = this.document;
+    const layerId = document.layer.id;
+    const frame = document.activeFrame;
+    const workspace = { document, palette: [...this.palette.colors] };
+    try {
+      const warnings = document.group(() => applyOps(workspace, ops));
+      if (!samePalette(workspace.palette, this.palette.colors)) {
+        this.palette.replaceAll(workspace.palette);
+        this.paletteChanged = true;
+      }
+      this.showNotice(t("notice.agentEdited", { count: ops.length }));
+      return warnings;
+    } finally {
+      const layer = document.layers.findIndex(({ id }) => id === layerId);
+      if (layer >= 0) document.selectLayer(layer);
+      document.selectFrame(Math.min(frame, document.frames.length - 1));
+      this.notify();
+    }
+  }
+
+  /** 지금 문서를 스프라이트 묶음으로. 옮기는 중인(떠 있는) 픽셀은 아직 문서에 없어 빠진다. */
+  agentSnapshot(): Uint8Array<ArrayBuffer> {
+    return encodeSpritePackage(
+      spriteFromDocument(this.document, this.palette.colors),
+      this.path ?? "",
+    );
+  }
+
   // ---- 마우스 ----
 
   pointerDown(input: PointerInput): void {
@@ -2322,6 +2365,12 @@ export class Editor {
       void platform.setWindowTitle(title);
     }
   }
+}
+
+function samePalette(a: readonly Rgba[], b: readonly Rgba[]): boolean {
+  return (
+    a.length === b.length && a.every((color, i) => colorsEqual(color, b[i]))
+  );
 }
 
 /** 두 모서리 픽셀(포함)을 잇는 사각형. */

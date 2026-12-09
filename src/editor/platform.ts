@@ -1,6 +1,7 @@
 /** Tauri 쪽 기능: 파일 대화상자, 파일 읽기·쓰기(.aseprite, PNG), 실행 인자, 창. 화면 쪽 나머지는 이 모듈만 거친다. */
 
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { homeDir, join } from "@tauri-apps/api/path";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
@@ -191,6 +192,39 @@ export function updateStatus(): Promise<UpdateStatus> {
 /** 다시 빌드해 설치하는 창을 띄운다. 빌드가 끝나면 앱에 닫기를 요청한다. */
 export function installUpdate(): Promise<void> {
   return invoke("install_update");
+}
+
+/** 에이전트 CLI가 실행 중인 앱에 보낸 요청(`src-tauri/src/live.rs`). */
+export interface LiveRequest {
+  id: number;
+  kind: "apply" | "snapshot";
+  body: string;
+}
+
+export interface LiveReply {
+  ok: boolean;
+  /** 응답 내용 형식(Content-Type). */
+  type: string;
+  body: Uint8Array<ArrayBuffer>;
+  /** 응답에 붙일 `x-tessera-*` 머리글. 값은 라틴 문자만 되므로 호출한 쪽이 인코딩한다. */
+  headers?: Record<string, string>;
+}
+
+/** 에이전트 요청을 받기 시작한다. `handle`의 답을 Rust 쪽으로 돌려보낸다. */
+export async function listenLiveRequests(
+  handle: (request: LiveRequest) => Promise<LiveReply>,
+): Promise<void> {
+  await listen<LiveRequest>("live-request", async ({ payload }) => {
+    const reply = await handle(payload);
+    await invoke("live_reply", reply.body, {
+      headers: {
+        ...reply.headers,
+        "x-live-id": String(payload.id),
+        "x-live-ok": reply.ok ? "1" : "0",
+        "x-live-type": reply.type,
+      },
+    });
+  });
 }
 
 export interface ConfigFile {

@@ -255,3 +255,42 @@ describe("Document frames", () => {
     expect(document.frames[0].duration).toBe(100);
   });
 });
+
+describe("Document edit groups", () => {
+  it("undoes a group of edits in one step", () => {
+    const document = Document.blank(4, 4);
+    document.group(() => {
+      paint(document, [[0, 0]], BLACK);
+      document.addLayer();
+      paint(document, [[1, 1]], WHITE);
+    });
+    expect(document.layers).toHaveLength(2);
+    expect(document.undo()).toBe(true);
+    expect(document.layers).toHaveLength(1);
+    expect(pixel(document, 0, 0)).toEqual(TRANSPARENT);
+    expect(document.canUndo()).toBe(false);
+    expect(document.redo()).toBe(true);
+    expect(document.layers).toHaveLength(2);
+    expect(document.cel(0, 0)?.get({ x: 0, y: 0 })).toEqual(BLACK);
+    expect(document.cel(1, 0)?.get({ x: 1, y: 1 })).toEqual(WHITE);
+  });
+
+  it("reverts the edits of a group that throws", () => {
+    const document = Document.blank(4, 4);
+    paint(document, [[3, 3]], WHITE);
+    expect(() =>
+      document.group(() => {
+        paint(document, [[0, 0]], BLACK);
+        document.addLayer();
+        throw new Error("bad op");
+      }),
+    ).toThrow("bad op");
+    expect(document.layers).toHaveLength(1);
+    expect(pixel(document, 0, 0)).toEqual(TRANSPARENT);
+    expect(pixel(document, 3, 3)).toEqual(WHITE);
+    // 실패한 묶음은 기록에 남지 않아 실행 취소는 그 전 편집을 되돌린다.
+    expect(document.undo()).toBe(true);
+    expect(pixel(document, 3, 3)).toEqual(TRANSPARENT);
+    expect(document.canUndo()).toBe(false);
+  });
+});

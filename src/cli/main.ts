@@ -10,7 +10,14 @@ import { basename, extname } from "node:path";
 import { parseArgs } from "node:util";
 import { applyOps, compositeFrame, Document, PixelImage, toHex } from "../core";
 import { DEFAULT_PALETTE } from "../editor/palette";
-import { isSpritePath, loadFile, saveFile, writePng } from "./io";
+import {
+  isSpritePath,
+  type LoadedFile,
+  loadFile,
+  saveFile,
+  writePng,
+} from "./io";
+import { applyLive, LIVE_TARGET, type LiveDocument, loadLive } from "./live";
 import { dumpImage, renderSheet } from "./preview";
 import { buildSheet } from "./sheet";
 
@@ -48,13 +55,25 @@ Commands:
       Describe the edit ops.
 
 Files: .aseprite/.ase keep layers, frames and palette. .png (and other images)
-can be read; writing .png keeps one frame merged.`;
+can be read; writing .png keeps one frame merged.
+
+Live editing: give @live instead of <file> to work on the document open in
+the running tessera app, while a person edits it too.
+  apply @live ops.json [--preview PNG]
+      All ops become one undo step in the app; if any op fails nothing
+      changes. -o is not allowed (the person saves in the app). Ops without
+      "layer"/"frame" draw where the person is, so select a target first.
+      The person's selected layer and frame stay as they were.
+  info | dump | render | export @live
+      Read the open document, unsaved changes included (pixels being moved
+      with the move tool are not).
+If the person is mid-stroke the app waits for the stroke to end.`;
 
 const OPS_HELP = `Edit ops: a JSON list run in order. Coordinates are canvas pixels; layer and
 frame numbers start at 0 (layer 0 is the bottom). "layer" may also be a name.
 Colors: "#rrggbb", "#rrggbbaa", "transparent", or a palette index.
 Drawing ops take optional "layer" and "frame"; they also become the target of
-later ops. Each op is one undo step in the app.
+later ops. With @live a whole apply is one undo step in the app.
 
   {"op":"select","layer":1,"frame":2}
   {"op":"pixels","points":[[1,2],[3,4]],"color":"#ff004d"}
@@ -100,21 +119,21 @@ later ops. Each op is one undo step in the app.
 
 class UsageError extends Error {}
 
-function main(argv: string[]): void {
+async function main(argv: string[]): Promise<void> {
   const [command, ...rest] = argv;
   switch (command) {
     case "new":
-      return commandNew(rest);
+      return await commandNew(rest);
     case "info":
-      return commandInfo(rest);
+      return await commandInfo(rest);
     case "apply":
-      return commandApply(rest);
+      return await commandApply(rest);
     case "dump":
-      return commandDump(rest);
+      return await commandDump(rest);
     case "render":
-      return commandRender(rest);
+      return await commandRender(rest);
     case "export":
-      return commandExport(rest);
+      return await commandExport(rest);
     case "ops":
       return print(OPS_HELP);
     case undefined:
@@ -127,7 +146,7 @@ function main(argv: string[]): void {
   }
 }
 
-function commandNew(args: string[]): void {
+async function commandNew(args: string[]): Promise<void> {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -139,6 +158,9 @@ function commandNew(args: string[]): void {
     },
   });
   const file = onePath(positionals);
+  if (file === LIVE_TARGET) {
+    throw new UsageError("new makes a file; create the document in the app");
+  }
   if (!isSpritePath(file)) {
     throw new UsageError("new creates .aseprite files");
   }
@@ -164,12 +186,14 @@ function commandNew(args: string[]): void {
   printJson({ ok: true, file, ...summary(workspace.document) });
 }
 
-function commandInfo(args: string[]): void {
+async function commandInfo(args: string[]): Promise<void> {
   const { positionals } = parseArgs({ args, allowPositionals: true });
   const file = onePath(positionals);
-  const { document, palette, warnings } = loadFile(file);
+  const loaded = await load(file);
+  const { document, palette, warnings } = loaded;
   printJson({
     file,
+    ...liveFields(loaded),
     width: document.width,
     height: document.height,
     layers: document.layers.map((layer, index) => ({
@@ -185,7 +209,7 @@ function commandInfo(args: string[]): void {
   });
 }
 
-function commandApply(args: string[]): void {
+async function commandApply(args: string[]): Promise<void> {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -208,6 +232,7 @@ function commandApply(args: string[]): void {
       : readFileSync(opsFile === "-" ? 0 : opsFile, "utf8"));
   if (source === null) throw new UsageError("give ops as a file, - or --ops");
   const ops = parseOps(source);
+  if (file === LIVE_TARGET) return applyToLive(ops, values);
   const { document, palette, warnings } = loadFile(file);
   const workspace = { document, palette };
   const opWarnings = applyOps(workspace, ops);
@@ -228,7 +253,7 @@ function commandApply(args: string[]): void {
   });
 }
 
-function commandDump(args: string[]): void {
+async function commandDump(args: string[]): Promise<void> {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -239,7 +264,7 @@ function commandDump(args: string[]): void {
     },
   });
   const file = onePath(positionals);
-  const { document, palette } = loadFile(file);
+  const { document, palette } = await load(file);
   const frame = frameArg(document, values.frame);
   let source = "visible layers merged";
   let image = compositeFrame(document, frame);
@@ -264,7 +289,7 @@ function commandDump(args: string[]): void {
   );
 }
 
-function commandRender(args: string[]): void {
+async function commandRender(args: string[]): Promise<void> {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -278,7 +303,7 @@ function commandRender(args: string[]): void {
   });
   const file = onePath(positionals);
   if (!values.output) throw new UsageError("render needs -o <png>");
-  const { document } = loadFile(file);
+  const { document } = await load(file);
   const frames =
     values.frame === undefined
       ? allFrames(document)
@@ -304,7 +329,7 @@ function commandRender(args: string[]): void {
   });
 }
 
-function commandExport(args: string[]): void {
+async function commandExport(args: string[]): Promise<void> {
   const { values, positionals } = parseArgs({
     args,
     allowPositionals: true,
@@ -317,7 +342,7 @@ function commandExport(args: string[]): void {
   });
   const file = onePath(positionals);
   if (!values.output) throw new UsageError("export needs -o <png>");
-  const { document } = loadFile(file);
+  const { document } = await load(file);
   if (values.sheet) {
     if (values.frame !== undefined) {
       throw new UsageError("--sheet writes every frame; drop --frame");
@@ -353,7 +378,47 @@ function commandExport(args: string[]): void {
   printJson({ ok: true, file: values.output, frame });
 }
 
+/** `apply @live`: 앱에 명령을 보내고, 미리보기는 적용한 뒤의 문서로 만든다. */
+async function applyToLive(
+  ops: unknown[],
+  values: { output?: string; preview?: string },
+): Promise<void> {
+  if (values.output) {
+    throw new UsageError(
+      "-o does not work with @live; save in the app, or export @live",
+    );
+  }
+  const result = await applyLive(ops);
+  if (values.preview) {
+    const { document } = await loadLive();
+    writePng(values.preview, renderSheet(document, allFrames(document)));
+  }
+  printJson({
+    ok: true,
+    file: LIVE_TARGET,
+    appFile: result.appFile,
+    ops: result.ops,
+    width: result.width,
+    height: result.height,
+    layers: result.layers,
+    frames: result.frames,
+    ...(values.preview ? { preview: values.preview } : {}),
+    warnings: result.warnings,
+  });
+}
+
 // ---- 도움 함수 ----
+
+/** 파일을 읽는다. `@live`면 실행 중인 앱의 문서를 받아 온다. */
+function load(file: string): Promise<LoadedFile | LiveDocument> {
+  return file === LIVE_TARGET ? loadLive() : Promise.resolve(loadFile(file));
+}
+
+function liveFields(loaded: LoadedFile | LiveDocument) {
+  return "appFile" in loaded
+    ? { appFile: loaded.appFile, modified: loaded.modified, dev: loaded.dev }
+    : {};
+}
 
 function parseOps(source: string): unknown[] {
   let parsed: unknown;
@@ -492,11 +557,9 @@ function formatJson(value: unknown, indent: string): string {
   return `{\n${lines.join(",\n")}\n${indent}}`;
 }
 
-try {
-  main(process.argv.slice(2));
-} catch (error) {
+main(process.argv.slice(2)).catch((error: unknown) => {
   const message = error instanceof Error ? error.message : String(error);
   process.stderr.write(`error: ${message}\n`);
   if (error instanceof UsageError) process.stderr.write("see: tessera help\n");
   process.exitCode = 1;
-}
+});

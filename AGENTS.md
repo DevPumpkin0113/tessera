@@ -19,7 +19,7 @@
 - 성능 측정: `npx tauri build --no-bundle` 뒤 `src-tauri/target/release/tessera.exe --canvas 256 --zoom 3 --noise --bench` (창이 앞에 있어야 fps가 맞다. 결과는 터미널에 출력되고 앱이 끝난다)
 - 테스트: `npm test`, `npm run test:rust`
 - .aseprite 호환 확인: `TESSERA_ASE_DIR=<읽을 폴더> TESSERA_ASE_OUT=<쓸 폴더> cargo test reads_files -- --ignored --nocapture`(`src-tauri`에서). 다시 쓴 파일을 `aseprite.exe -b <파일> --save-as <폴더>/{frame}.png`로 뽑아 원본과 비교한다. Aseprite 저장소의 `tests/sprites/`가 시험 파일로 쓸 만하다
-- 에이전트용 CLI: `npm run -s tessera -- help`(사용법), `npm run -s tessera -- ops`(편집 명령). 다른 폴더에서는 전역 명령 `tessera`를 쓴다(저장소에서 `npm link`로 등록, `bin/tessera.js`. `npm run`은 저장소 폴더에서 실행되어 상대 경로가 저장소 기준이 된다). 그림을 만들거나 고칠 때 화면 대신 이것을 쓴다. 결과 확인은 `apply ... --preview <png>`나 `render`로 만든 그림, 또는 `dump` 글자 격자로 한다
+- 에이전트용 CLI: `npm run -s tessera -- help`(사용법), `npm run -s tessera -- ops`(편집 명령). 다른 폴더에서는 전역 명령 `tessera`를 쓴다(저장소에서 `npm link`로 등록, `bin/tessera.js`. `npm run`은 저장소 폴더에서 실행되어 상대 경로가 저장소 기준이 된다). 그림을 만들거나 고칠 때 화면 대신 이것을 쓴다. 결과 확인은 `apply ... --preview <png>`나 `render`로 만든 그림, 또는 `dump` 글자 격자로 한다. 파일 대신 `@live`를 주면 실행 중인 앱에 열린 문서를 사람과 함께 고친다(`apply @live`는 앱에서 실행 취소 한 단계)
 - 전체 검사: `npm run check` (타입, 린트, 테스트, 포맷, clippy, Rust 테스트)
 - 포맷: `npm run format`, `npm run format:rust`
 - 빌드: `npm run build:desktop`
@@ -39,7 +39,7 @@
 - `src/editor/` — 편집기 상태, 입력 해석, 확대·이동 계산, Canvas 2D 렌더러(`renderer.ts`). Tauri 호출은 `platform.ts`만 한다.
 - `src/i18n/` — 화면 문구 사전(`en.ts` 기준, `ko.ts`). 화면에 보이는 글자는 코드에 직접 쓰지 않고 키를 더해 `t()`로 읽는다. 안내문은 두지 않고 툴팁도 이름 정도로 짧게 둔다.
 - `src/ui/` — React 화면. 상태는 `useEditor()`로 읽고 조작은 `Editor` 메서드로 넘긴다. 우클릭은 브라우저 메뉴를 띄우지 않고 tessera 패널(`useContextMenu`)만 쓴다(`docs/keymap.md` 우클릭 패널). 숫자 입력·드롭다운·체크박스·슬라이더·대화상자는 `src/ui/controls/`의 공용 컴포넌트를 쓰고 브라우저 기본 컨트롤(`<select>` 등)을 직접 두지 않는다. 기본 `<select>`는 펼친 목록이 운영체제 모양으로 뜨고, 컨트롤마다 초점·단축키 처리가 달라져서다.
-- `src-tauri/` — 파일 읽기·쓰기와 실행 인자만 맡는다. 픽셀 데이터는 JSON이 아니라 바이트로 주고받는다(`lib.rs`의 `load_image`, `save_png`, `load_sprite`, `save_sprite`). 스프라이트는 JSON 머리말 뒤에 셀 바이트를 붙인 묶음으로 주고받는다(`src-tauri/src/sprite.rs`).
+- `src-tauri/` — 파일 읽기·쓰기, 실행 인자, 에이전트 연결 서버(`live.rs`)만 맡는다. 서버는 요청을 화면 쪽(`src/editor/live.ts`)에 넘길 뿐 문서를 직접 만지지 않는다. 픽셀 데이터는 JSON이 아니라 바이트로 주고받는다(`lib.rs`의 `load_image`, `save_png`, `load_sprite`, `save_sprite`). 스프라이트는 JSON 머리말 뒤에 셀 바이트를 붙인 묶음으로 주고받는다(`src-tauri/src/sprite.rs`).
 - `src-tauri/icons/` — 앱 아이콘. 원본은 `source/`의 64·32·16px .aseprite(작은 크기는 줄이지 않고 따로 그렸다)다. 큰 PNG는 64px를 정수 배로 키우고, `icon.ico`에는 16·32는 원본을, 48 이상은 정수 배로 키운 그림을 넣는다. 타이틀바용 `src/assets/app-icon.png`는 32px 원본이다. 아이콘만 바꾸면 `tauri dev`가 exe를 다시 빌드하지 않아 작업 표시줄에 예전 아이콘이 남는다.
 
 ## 작업 주의
@@ -76,6 +76,7 @@
 - 화면 배치(2026-12-09 시안 비교로 결정): 커스텀 타이틀바(메뉴 포함, 시스템 장식 끔) → 도구 옵션 줄 → 왼쪽 도구 아이콘 줄 · 캔버스 · 오른쪽 패널(위 전경·배경색과 큰 팔레트, 아래 레이어. 색 선택기와 팔레트는 제목 하나인 "Color" 영역으로 합쳤다 — 따로 두면 팔레트 버튼이 어느 영역 것인지 헷갈려서, 2026-12-09 사용자 결정) → 상태 막대. 팔레트는 늘 보이게 둔다(Aseprite의 장점). 레이어와 프레임은 문서 구조는 Aseprite대로(레이어 × 프레임, 셀) 두되 화면에서는 레이어 목록과 아래 프레임 썸네일 줄로 나누고 셀은 드러내지 않는다. 프레임이 하나면 프레임 줄을 접는다. 검토한 대안: Aseprite식(팔레트 왼쪽·도구 오른쪽·타임라인 격자), 팔레트 왼쪽·레이어 오른쪽(D안), 떠 있는 도구 막대만 둔 최소 화면.
 - 앱 전체 설정(언어, 우클릭 동작)과 단축키 목록은 설정 화면(File → Settings…)에 두고, 메뉴에는 화면 버튼만으로 부족한 명령만 둔다(2026-12-09 사용자 결정: 메뉴와 화면이 겹쳐 복잡해 보여서). 도구 메뉴, 확대 단계 목록은 메뉴에서 뺐다(도구 줄과 숫자 키로 쓰고, 키는 설정 화면 목록에서 본다). 부하 시험은 개발 빌드 메뉴에만 둔다. 도구 옵션은 자주 바꾸므로 설정 화면이 아니라 도구 옵션 줄에 둔다.
 - 에이전트용 입구는 헤드리스 CLI로 먼저 만든다(2026-12-09 사용자 결정: "에이전트 기준으로 편한 방식, 사람용은 GUI로 따로"). 앱을 띄울 필요가 없고, 셸만 있으면 어떤 에이전트든 쓰고, 결과가 파일로 남고, 미리보기 PNG와 글자 격자로 결과를 바로 확인할 수 있어서다. 편집 명령은 `src/core/ops.ts` 하나에 두고 CLI는 그 위의 입구다. 검토한 대안: 실행 중인 앱에 MCP 서버(사용자가 보며 함께 고치기 좋지만 앱이 떠 있어야 한다. 필요하면 같은 명령 집합 위에 나중에 붙인다), 앱 안 스크립트(Aseprite Lua 방식. API 설계·결과 전달 경로가 따로 필요하다). 파일 형식 코드를 둘로 만들지 않으려고 CLI도 Rust 파일 코드를 도우미 바이너리로 부른다.
+  - 2026-12-09 추가(사용자 결정: 사람과 에이전트가 동시에 작업): 앱이 `127.0.0.1` 빈 포트에 로컬 서버를 열고 포트·토큰을 설정 폴더 `live.json`에 적는다. CLI는 파일 대신 `@live`를 받아 같은 명령 집합을 앱에 보낸다. 문서의 주인은 화면 하나라 충돌이 없고, 에이전트 편집 묶음이 실행 취소 한 단계로 사람 편집과 같은 기록에 쌓인다. 사람이 획을 긋는 중이면 끝날 때까지 기다린다. 검토한 대안: 파일 감시 후 다시 읽기(저장 전 그림을 서로 못 보고 실행 취소 기록이 끊긴다), MCP 서버(같은 서버 위에 필요할 때 붙인다).
 - 업데이트는 Tauri updater 대신 소스 폴더에서 다시 빌드해 설치한다(`scripts/install.ps1`, `src-tauri/src/update.rs`, Pumpkin Desk와 같은 방식). 혼자 쓰는 앱이라 서명 키·릴리즈 서버·버전 올리기 없이, 빌드할 때 새긴 커밋(`build.rs`)과 저장소 HEAD를 비교해 설정 화면에 알린다. 실행 중인 앱은 강제로 끝내지 않고 닫기를 요청해 저장 확인을 거친다.
 - 개발 서버 포트는 1430이다. oxidoc(1420)과 동시에 띄울 수 있게 따로 잡았다.
 - 브랜치: 기본 `main`, 개발 `develop`. `main`은 아직 없다.

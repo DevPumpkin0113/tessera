@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Editor } from "./editor/editor";
+import { startLive } from "./editor/live";
 import {
   showError,
   startupOptions,
@@ -34,6 +35,7 @@ async function start() {
   void editor.loadKeymap();
   void editor.loadSettings();
   void editor.checkForUpdate();
+  void startLive(editor);
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <App editor={editor} />
