@@ -1,0 +1,33 @@
+[package]
+name = "tessera"
+version = "0.1.0"
+description = "Personal pixel art editor"
+edition = "2024"
+
+[lib]
+# Windows에서 bin과 이름이 겹치지 않게 `_lib`을 붙인다.
+name = "tessera_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+# 의존성 디버그 정보가 target 용량 대부분을 차지한다. 내 코드는 줄 번호를 남긴다.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

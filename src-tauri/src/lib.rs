@@ -1,0 +1,108 @@
+mod dev_build;
+mod file;
+mod options;
+
+use std::path::PathBuf;
+
+use tauri::ipc::{InvokeBody, Request, Response};
+
+use options::StartupOptions;
+
+/// `save_png` 요청 본문의 앞부분: 경로 길이, 너비, 높이(각 u32 리틀 엔디언).
+const SAVE_HEADER_LEN: usize = 12;
+
+#[tauri::command]
+fn startup_options() -> Result<StartupOptions, String> {
+    options::parse(std::env::args().skip(1))
+        .map_err(|message| format!("{message}\n{}", options::USAGE))
+}
+
+/// 이미지를 읽어 `[너비 u32][높이 u32][RGBA 바이트]`로 돌려준다. JSON을 거치지 않게 바이트로 보낸다.
+#[tauri::command]
+fn load_image(path: PathBuf) -> Result<Response, String> {
+    let image = file::load_image(&path).map_err(|error| error.to_string())?;
+    let mut bytes = Vec::with_capacity(8 + image.rgba.len());
+    bytes.extend_from_slice(&image.width.to_le_bytes());
+    bytes.extend_from_slice(&image.height.to_le_bytes());
+    bytes.extend_from_slice(&image.rgba);
+    Ok(Response::new(bytes))
+}
+
+/// 본문: `[경로 길이 u32][너비 u32][높이 u32][경로 UTF-8][RGBA 바이트]`.
+#[tauri::command]
+fn save_png(request: Request<'_>) -> Result<(), String> {
+    let InvokeBody::Raw(body) = request.body() else {
+        return Err("save_png expects raw bytes".into());
+    };
+    let (path, width, height, rgba) = parse_save_body(body)?;
+    file::save_png(&path, width, height, rgba).map_err(|error| error.to_string())
+}
+
+fn parse_save_body(body: &[u8]) -> Result<(PathBuf, u32, u32, &[u8]), String> {
+    let malformed = || "malformed save request".to_string();
+    let header = body.get(..SAVE_HEADER_LEN).ok_or_else(malformed)?;
+    let field = |index: usize| {
+        let start = index * 4;
+        u32::from_le_bytes(header[start..start + 4].try_into().expect("4-byte field"))
+    };
+    let (path_len, width, height) = (field(0) as usize, field(1), field(2));
+    let rest = &body[SAVE_HEADER_LEN..];
+    let path_bytes = rest.get(..path_len).ok_or_else(malformed)?;
+    let path = std::str::from_utf8(path_bytes).map_err(|_| malformed())?;
+    Ok((PathBuf::from(path), width, height, &rest[path_len..]))
+}
+
+/// `--bench` 결과를 터미널에 출력하고 앱을 끝낸다.
+#[tauri::command]
+fn finish_bench(app: tauri::AppHandle, report: String) {
+    println!("{report}");
+    app.exit(0);
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            if cfg!(debug_assertions) {
+                dev_build::mark_window(app);
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            startup_options,
+            load_image,
+            save_png,
+            finish_bench
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running tessera");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn save_body_splits_path_size_and_pixels() {
+        let path = "C:/그림/a.png";
+        let mut body = Vec::new();
+        body.extend_from_slice(&(path.len() as u32).to_le_bytes());
+        body.extend_from_slice(&2u32.to_le_bytes());
+        body.extend_from_slice(&1u32.to_le_bytes());
+        body.extend_from_slice(path.as_bytes());
+        body.extend_from_slice(&[1, 2, 3, 4, 5, 6, 7, 8]);
+        let (parsed, width, height, rgba) = parse_save_body(&body).unwrap();
+        assert_eq!(parsed, PathBuf::from(path));
+        assert_eq!((width, height), (2, 1));
+        assert_eq!(rgba, &[1, 2, 3, 4, 5, 6, 7, 8]);
+    }
+
+    #[test]
+    fn truncated_save_body_is_rejected() {
+        assert!(parse_save_body(&[0; 4]).is_err());
+        let mut body = vec![0; SAVE_HEADER_LEN];
+        body[0] = 10;
+        assert!(parse_save_body(&body).is_err());
+    }
+}
