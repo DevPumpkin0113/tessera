@@ -10,6 +10,8 @@ import { type PixelImage } from "./image";
 export interface SpriteLayer {
   readonly name: string;
   readonly visible: boolean;
+  /** 0~255. */
+  readonly opacity: number;
 }
 
 /** 한 레이어·프레임의 그림. 그림은 캔버스 크기다. */
@@ -43,7 +45,11 @@ export function spriteFromDocument(
   return {
     width: document.width,
     height: document.height,
-    layers: document.layers.map(({ name, visible }) => ({ name, visible })),
+    layers: document.layers.map(({ name, visible, opacity }) => ({
+      name,
+      visible,
+      opacity,
+    })),
     durations: document.frames.map((frame) => frame.duration),
     cels,
     palette: [...palette],
@@ -51,9 +57,10 @@ export function spriteFromDocument(
 }
 
 export function documentFromSprite(sprite: SpriteData): Document {
-  const layers = sprite.layers.map(({ name, visible }) => ({
+  const layers = sprite.layers.map(({ name, visible, opacity }) => ({
     name,
     visible,
+    opacity,
     cels: sprite.durations.map((): PixelImage | null => null),
   }));
   for (const cel of sprite.cels) {

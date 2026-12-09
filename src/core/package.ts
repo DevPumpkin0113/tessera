@@ -14,7 +14,8 @@ interface PackageHeader {
   path?: string;
   width: number;
   height: number;
-  layers: { name: string; visible: boolean }[];
+  /** `opacity`가 없으면(이전 도우미) 불투명으로 본다. */
+  layers: { name: string; visible: boolean; opacity?: number }[];
   durations: number[];
   cels: [number, number][];
   palette: [number, number, number, number][];
@@ -48,7 +49,11 @@ export function decodeSpritePackage(bytes: ArrayBuffer): LoadedSprite {
     sprite: {
       width: header.width,
       height: header.height,
-      layers: header.layers,
+      layers: header.layers.map(({ name, visible, opacity }) => ({
+        name,
+        visible,
+        opacity: opacity ?? 255,
+      })),
       durations: header.durations,
       cels,
       palette: header.palette.map(([r, g, b, a]): Rgba => ({ r, g, b, a })),
@@ -66,7 +71,11 @@ export function encodeSpritePackage(
     path,
     width: sprite.width,
     height: sprite.height,
-    layers: sprite.layers.map(({ name, visible }) => ({ name, visible })),
+    layers: sprite.layers.map(({ name, visible, opacity }) => ({
+      name,
+      visible,
+      opacity,
+    })),
     durations: [...sprite.durations],
     cels: sprite.cels.map((cel) => [cel.layer, cel.frame]),
     palette: sprite.palette.map(({ r, g, b, a }) => [r, g, b, a]),

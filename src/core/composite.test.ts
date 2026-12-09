@@ -32,6 +32,15 @@ describe("composite", () => {
     expect(compositePixel(document, 0, { x: 0, y: 0 })).toEqual(WHITE);
   });
 
+  it("multiplies a layer's alpha by its opacity", () => {
+    const document = Document.blank(1, 1);
+    paintAt(document, 0, 0, rgba(10, 20, 30, 200));
+    document.setLayerOpacity(0, 51);
+    expect(compositePixel(document, 0, { x: 0, y: 0 })).toEqual(
+      rgba(10, 20, 30, 40),
+    );
+  });
+
   it("shows floating pixels on the active layer", () => {
     const document = Document.blank(3, 1);
     const image = new PixelImage(1, 1);

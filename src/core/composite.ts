@@ -147,7 +147,7 @@ function blendFrame(
       }
     }
     if (data) {
-      blendOver(pixel, data, offset, opacity);
+      blendOver(pixel, data, offset, (opacity * layer.opacity) / 255);
     }
   }
 }

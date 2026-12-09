@@ -1,10 +1,10 @@
 /**
  * 파일 읽기·쓰기. 앱과 같은 Rust 코드를 도우미 `tessera-io`로 부른다(`src-tauri/src/io_tool.rs`).
- * 도우미가 없으면 한 번 빌드한다.
+ * 도우미가 없거나 Rust 소스보다 오래됐으면 빌드한다.
  */
 
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -98,13 +98,19 @@ function runHelper(args: string[], input?: Uint8Array): Buffer {
   return result.stdout;
 }
 
-/** `TESSERA_IO`가 있으면 그 경로, 아니면 빌드된 도우미. 없으면 빌드한다. */
+/**
+ * `TESSERA_IO`가 있으면 그 경로, 아니면 빌드된 도우미.
+ * 오래된 도우미는 새 파일 항목(예: 레이어 불투명도)을 조용히 버리므로, 소스보다 오래됐으면 다시 빌드한다.
+ */
 function helperPath(): string {
   const fromEnv = process.env.TESSERA_IO;
   if (fromEnv) return fromEnv;
-  const found = HELPER_CANDIDATES.find((path) => existsSync(path));
+  const sourceTime = newestSourceTime();
+  const found = HELPER_CANDIDATES.find(
+    (path) => existsSync(path) && statSync(path).mtimeMs >= sourceTime,
+  );
   if (found) return found;
-  process.stderr.write("building tessera-io (first run only)...\n");
+  process.stderr.write("building tessera-io...\n");
   const build = spawnSync(
     "cargo",
     ["build", "--manifest-path", MANIFEST, "--bin", "tessera-io"],
@@ -116,4 +122,18 @@ function helperPath(): string {
     );
   }
   return HELPER_CANDIDATES[0];
+}
+
+/** 도우미 빌드에 들어가는 Rust 소스와 매니페스트 중 가장 최근 수정 시각. */
+function newestSourceTime(): number {
+  const crate = dirname(MANIFEST);
+  const sources = readdirSync(resolve(crate, "src"), { recursive: true })
+    .map(String)
+    .filter((name) => name.endsWith(".rs"))
+    .map((name) => resolve(crate, "src", name));
+  return Math.max(
+    ...[MANIFEST, resolve(crate, "Cargo.lock"), ...sources]
+      .filter((path) => existsSync(path))
+      .map((path) => statSync(path).mtimeMs),
+  );
 }

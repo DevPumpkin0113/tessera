@@ -68,6 +68,7 @@ later ops. Each op is one undo step in the app.
   {"op":"moveLayer","layer":0,"by":1}
   {"op":"renameLayer","layer":0,"name":"body"}
   {"op":"setLayerVisible","layer":1,"visible":false}
+  {"op":"setLayerOpacity","layer":1,"opacity":128}   0 to 255
   {"op":"addFrame","copy":false,"duration":120}   after the current frame, selected
   {"op":"deleteFrame","frame":3}
   {"op":"setDuration","frame":"all","duration":100}
@@ -152,6 +153,7 @@ function commandInfo(args: string[]): void {
       index,
       name: layer.name,
       visible: layer.visible,
+      opacity: layer.opacity,
     })),
     durations: document.frames.map((frame) => frame.duration),
     palette: palette.map(toHex),

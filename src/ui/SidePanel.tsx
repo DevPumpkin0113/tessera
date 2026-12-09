@@ -10,7 +10,7 @@ import {
   IconReplace,
   IconTrash,
 } from "@tabler/icons-react";
-import { colorsEqual, toHex } from "../core";
+import { colorsEqual, MAX_LAYER_OPACITY, toHex } from "../core";
 import { type ColorSlot, MouseButton } from "../editor/editor";
 import { BarButton } from "./BarButton";
 import { ColorEditor } from "./ColorPicker";
@@ -191,6 +191,7 @@ function LayersSection() {
           <IconTrash size={14} />
         </BarButton>
       </div>
+      <LayerOpacity />
       <div className="layer-list">
         {rows.map(({ layer, index }) => (
           <LayerRow
@@ -203,6 +204,51 @@ function LayersSection() {
         ))}
       </div>
     </section>
+  );
+}
+
+/** 지금 레이어의 불투명도. 슬라이더는 끄는 동안 미리 보여 주고 놓을 때 한 단계로 기록한다. */
+function LayerOpacity() {
+  const editor = useEditor();
+  const { document } = editor;
+  const index = document.activeLayer;
+  const opacity = document.layer.opacity;
+  const commit = (input: HTMLInputElement) => {
+    editor.setLayerOpacity(index, Number(input.value));
+    input.value = String(editor.document.layer.opacity);
+  };
+  return (
+    <label className="layer-opacity option-field">
+      {t("option.opacity")}
+      <input
+        type="range"
+        min={0}
+        max={MAX_LAYER_OPACITY}
+        value={opacity}
+        onChange={(event) =>
+          editor.previewLayerOpacity(index, Number(event.target.value))
+        }
+        onPointerUp={(event) => {
+          commit(event.currentTarget);
+          // 슬라이더가 초점을 갖고 있으면 화살표 키가 슬라이더와 단축키를 함께 움직인다.
+          event.currentTarget.blur();
+        }}
+        onBlur={(event) => commit(event.currentTarget)}
+      />
+      <input
+        // 다른 레이어를 고르거나 슬라이더로 바꾸면 입력란도 새 값으로 다시 그린다.
+        key={`${document.layer.id}:${opacity}`}
+        className="option-input number"
+        type="number"
+        min={0}
+        max={MAX_LAYER_OPACITY}
+        defaultValue={opacity}
+        onBlur={(event) => commit(event.currentTarget)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.currentTarget.blur();
+        }}
+      />
+    </label>
   );
 }
 

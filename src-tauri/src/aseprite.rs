@@ -216,7 +216,7 @@ fn layer_chunk(layer: &SpriteLayer) -> Vec<u8> {
     data.u16(0); // 기본 너비·높이(무시되는 값)
     data.u16(0);
     data.u16(BLEND_NORMAL);
-    data.u8(OPAQUE);
+    data.u8(layer.opacity);
     data.zeros(3);
     data.string(&layer.name);
     data.into_chunk(CHUNK_LAYER)
@@ -325,10 +325,9 @@ fn malformed(reason: &str) -> FileError {
 /// 파일 레이어가 tessera에서 어떻게 되는지.
 #[derive(Clone, Copy)]
 enum LayerSlot {
-    /// tessera 레이어 번호, 불투명도, 배경 레이어 여부.
+    /// tessera 레이어 번호, 배경 레이어 여부.
     Kept {
         index: usize,
-        opacity: u8,
         background: bool,
     },
     Skipped,
@@ -499,15 +498,15 @@ impl Parser {
                 } else {
                     OPAQUE
                 };
-                if opacity != OPAQUE {
-                    self.warn("Layer opacity was merged into pixel alpha.");
-                }
                 self.slots.push(LayerSlot::Kept {
                     index: self.layers.len(),
-                    opacity,
                     background: flags & LAYER_FLAG_BACKGROUND != 0,
                 });
-                self.layers.push(SpriteLayer { name, visible });
+                self.layers.push(SpriteLayer {
+                    name,
+                    visible,
+                    opacity,
+                });
             }
             LAYER_TYPE_GROUP => {
                 self.warn("Layer groups were flattened into a single list.");
@@ -534,12 +533,7 @@ impl Parser {
         let kind = reader.u16()?;
         let z_index = reader.i16()?;
         reader.skip(5)?;
-        let Some(&LayerSlot::Kept {
-            index,
-            opacity: layer_opacity,
-            background,
-        }) = self.slots.get(layer)
-        else {
+        let Some(&LayerSlot::Kept { index, background }) = self.slots.get(layer) else {
             return Ok(());
         };
         if z_index != 0 {
@@ -580,7 +574,7 @@ impl Parser {
         self.cels.push(RawCel {
             layer: index,
             frame,
-            opacity: mul_alpha(opacity, layer_opacity),
+            opacity,
             background,
             data,
         });
@@ -662,6 +656,7 @@ impl Parser {
             self.layers.push(SpriteLayer {
                 name: "Layer 1".into(),
                 visible: true,
+                opacity: OPAQUE,
             });
         }
         let canvas_len = width as usize * height as usize * 4;
@@ -778,10 +773,12 @@ mod tests {
                 SpriteLayer {
                     name: "Background".into(),
                     visible: true,
+                    opacity: OPAQUE,
                 },
                 SpriteLayer {
                     name: "숨긴 레이어".into(),
                     visible: false,
+                    opacity: 128,
                 },
             ],
             durations: vec![100, 40],

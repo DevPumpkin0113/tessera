@@ -14,6 +14,13 @@ const HEADER_LEN_BYTES: usize = 4;
 pub struct SpriteLayer {
     pub name: String,
     pub visible: bool,
+    /// 레이어 불투명도(0~255). 셀 픽셀의 알파에 곱해 합친다.
+    #[serde(default = "opaque")]
+    pub opacity: u8,
+}
+
+fn opaque() -> u8 {
+    u8::MAX
 }
 
 /// 한 레이어·프레임의 그림. `rgba`는 캔버스 크기다.
@@ -167,6 +174,7 @@ mod tests {
             layers: vec![SpriteLayer {
                 name: "바탕".into(),
                 visible: true,
+                opacity: 200,
             }],
             durations: vec![100, 250],
             cels: vec![SpriteCel {

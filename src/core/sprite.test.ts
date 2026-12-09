@@ -16,11 +16,12 @@ describe("sprite conversion", () => {
     document.addLayer();
     document.renameLayer(1, "Top");
     document.setLayerVisible(1, false);
+    document.setLayerOpacity(1, 128);
 
     const sprite = spriteFromDocument(document, [RED]);
     expect(sprite.layers).toEqual([
-      { name: "Layer 1", visible: true },
-      { name: "Top", visible: false },
+      { name: "Layer 1", visible: true, opacity: 255 },
+      { name: "Top", visible: false, opacity: 128 },
     ]);
     expect(sprite.durations).toEqual([100, 250]);
     expect(sprite.cels.map((cel) => [cel.layer, cel.frame])).toEqual([[0, 0]]);
@@ -32,6 +33,7 @@ describe("sprite conversion", () => {
       "Top",
     ]);
     expect(restored.layers[1].visible).toBe(false);
+    expect(restored.layers[1].opacity).toBe(128);
     expect(restored.frames.map((frame) => frame.duration)).toEqual([100, 250]);
     expect(restored.cel(0, 0)?.get({ x: 1, y: 0 })).toEqual(RED);
     expect(restored.cel(0, 1)).toBeNull();
@@ -44,7 +46,7 @@ describe("sprite conversion", () => {
       documentFromSprite({
         width: 1,
         height: 1,
-        layers: [{ name: "a", visible: true }],
+        layers: [{ name: "a", visible: true, opacity: 255 }],
         durations: [100],
         cels: [{ layer: 0, frame: 1, image }],
         palette: [],

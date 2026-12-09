@@ -6,7 +6,7 @@
 
 Canvas 2D로 그린다(`src/editor/renderer.ts`).
 
-- 지금 프레임의 보이는 레이어를 합성 버퍼(스프라이트 크기 `ImageData`)에 straight alpha로 합친다(`src/core/composite.ts`). 옮기는 중인 픽셀과 어니언 스킨(앞뒤 프레임, 불투명도 0.3, 아래에 비침)도 여기서 합친다.
+- 지금 프레임의 보이는 레이어를 합성 버퍼(스프라이트 크기 `ImageData`)에 straight alpha로 합친다. 레이어 불투명도는 셀 픽셀의 알파에 곱한다(`src/core/composite.ts`). 옮기는 중인 픽셀과 어니언 스킨(앞뒤 프레임, 불투명도 0.3, 아래에 비침)도 여기서 합친다.
 - 편집한 영역(`Document.takeDirty`)만 다시 합쳐 스프라이트 크기의 숨은 캔버스에 `putImageData`로 올린다. 프레임을 바꾸거나 떠 있는 픽셀을 옮기면 전체를 다시 합친다.
 - 선택 외곽선과 끄는 중인 선택 모양은 확대한 화면 위에 흰색·검은색 점선으로 그린다.
 - 화면 캔버스에 `imageSmoothingEnabled = false`로 확대해 그린다(`drawImage` 한 번). 확대해도 흐리지 않다(nearest).

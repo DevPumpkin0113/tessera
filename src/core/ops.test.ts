@@ -84,6 +84,15 @@ describe("applyOps", () => {
     expect(pixel(ws, 3, 0, 1, 0)).toEqual(BLUE);
   });
 
+  it("sets layer opacity within 0 to 255", () => {
+    const ws = workspace();
+    applyOps(ws, [{ op: "setLayerOpacity", layer: 0, opacity: 128 }]);
+    expect(ws.document.layers[0].opacity).toBe(128);
+    expect(() =>
+      applyOps(ws, [{ op: "setLayerOpacity", opacity: 256 }]),
+    ).toThrow(OpError);
+  });
+
   it("each op is one undo step", () => {
     const ws = workspace();
     applyOps(ws, [

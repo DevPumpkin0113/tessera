@@ -1179,6 +1179,19 @@ export class Editor {
     this.notify();
   }
 
+  /** 슬라이더를 끄는 동안 불투명도를 바꿔 보여 준다. 놓을 때 `setLayerOpacity`로 기록한다. */
+  previewLayerOpacity(index: number, opacity: number): void {
+    this.prepareEdit();
+    this.document.previewLayerOpacity(index, opacity);
+    this.notify();
+  }
+
+  setLayerOpacity(index: number, opacity: number): void {
+    this.prepareEdit();
+    this.document.setLayerOpacity(index, opacity);
+    this.notify();
+  }
+
   // ---- 프레임 ----
 
   selectFrame(index: number): void {

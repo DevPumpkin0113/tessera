@@ -187,6 +187,28 @@ describe("Document layers", () => {
     expect(document.layers[0]).toBe(bottom);
   });
 
+  it("records an opacity drag as one step from the value before it", () => {
+    const document = Document.blank(1, 1);
+    document.previewLayerOpacity(0, 200);
+    document.previewLayerOpacity(0, 100);
+    expect(document.layer.opacity).toBe(100);
+    expect(document.canUndo()).toBe(false);
+    document.setLayerOpacity(0, 90.4);
+    expect(document.layer.opacity).toBe(90);
+    document.undo();
+    expect(document.layer.opacity).toBe(255);
+    document.redo();
+    expect(document.layer.opacity).toBe(90);
+  });
+
+  it("does not record an opacity drag that ends where it began", () => {
+    const document = Document.blank(1, 1);
+    document.previewLayerOpacity(0, 10);
+    document.setLayerOpacity(0, 255);
+    expect(document.layer.opacity).toBe(255);
+    expect(document.canUndo()).toBe(false);
+  });
+
   it("undoes a stroke on the layer it was made on", () => {
     const document = Document.blank(2, 2);
     document.addLayer();

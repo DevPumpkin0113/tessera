@@ -18,7 +18,7 @@ import {
   stampPoints,
 } from "./brush";
 import { parseHex, type Rgba } from "./color";
-import { clampDuration, type Document } from "./document";
+import { clampDuration, type Document, MAX_LAYER_OPACITY } from "./document";
 import { type PixelPos } from "./geometry";
 import { PixelImage } from "./image";
 import {
@@ -101,6 +101,7 @@ export type Op =
   | { op: "moveLayer"; layer?: LayerRef; by: number }
   | { op: "renameLayer"; layer?: LayerRef; name: string }
   | { op: "setLayerVisible"; layer?: LayerRef; visible: boolean }
+  | { op: "setLayerOpacity"; layer?: LayerRef; opacity: number }
   | { op: "addFrame"; copy?: boolean; duration?: number; frame?: number }
   | { op: "deleteFrame"; frame?: number }
   | { op: "setDuration"; frame?: number | "all"; duration: number }
@@ -155,6 +156,7 @@ export const OP_NAMES: readonly OpName[] = [
   "moveLayer",
   "renameLayer",
   "setLayerVisible",
+  "setLayerOpacity",
   "addFrame",
   "deleteFrame",
   "setDuration",
@@ -429,6 +431,15 @@ function applyOp(workspace: Workspace, op: Op): void {
         bool(op.visible, "visible", true),
       );
       return;
+    case "setLayerOpacity": {
+      selectTarget(document, { layer: op.layer });
+      const opacity = integer(op.opacity, "opacity");
+      if (opacity < 0 || opacity > MAX_LAYER_OPACITY) {
+        throw new Error(`opacity must be 0 to ${MAX_LAYER_OPACITY}`);
+      }
+      document.setLayerOpacity(document.activeLayer, opacity);
+      return;
+    }
     case "addFrame":
       selectTarget(document, { frame: op.frame });
       if (bool(op.copy, "copy", false)) document.duplicateFrame();

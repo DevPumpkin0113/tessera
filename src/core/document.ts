@@ -15,6 +15,8 @@ import { type Mask } from "./mask";
 export const DEFAULT_FRAME_DURATION = 100;
 export const MIN_FRAME_DURATION = 1;
 export const MAX_FRAME_DURATION = 65535;
+/** 레이어 불투명도 최댓값. .aseprite와 같이 0~255로 둔다. */
+export const MAX_LAYER_OPACITY = 255;
 
 /**
  * 레이어. `cels[프레임]`이 그 프레임의 그림이고, 아무것도 그리지 않은 칸은 `null`이다.
@@ -24,7 +26,14 @@ export interface Layer {
   readonly id: number;
   name: string;
   visible: boolean;
+  /** 0~255. 합칠 때 셀 픽셀의 알파에 곱한다. */
+  opacity: number;
   readonly cels: (PixelImage | null)[];
+}
+
+/** 불투명도를 0~255 정수로 맞춘다. */
+export function clampOpacity(opacity: number): number {
+  return Math.round(Math.min(Math.max(opacity, 0), MAX_LAYER_OPACITY));
 }
 
 /** 프레임 길이를 허용 범위의 정수로 맞춘다. 숫자가 아니면 기본 길이. */
@@ -41,6 +50,7 @@ export function clampDuration(duration: number): number {
 export interface LayerSource {
   readonly name: string;
   readonly visible: boolean;
+  readonly opacity?: number;
   readonly cels: readonly (PixelImage | null)[];
 }
 
@@ -81,6 +91,8 @@ export class Document {
   private dirty: PixelRect | null = null;
   private readonly history = new History();
   private pending: PendingPixels | null = null;
+  /** 끄는 중인 불투명도 슬라이더의 레이어와 끌기 전 값. */
+  private opacityPreview: { layer: Layer; before: number } | null = null;
 
   private constructor(width: number, height: number) {
     this.width = width;
@@ -129,6 +141,7 @@ export class Document {
       });
       const layer = document.newLayer(cels, source.name);
       layer.visible = source.visible;
+      layer.opacity = clampOpacity(source.opacity ?? MAX_LAYER_OPACITY);
       document.layers.push(layer);
     }
     document.activeLayer = document.layers.length - 1;
@@ -309,6 +322,7 @@ export class Document {
       `${source.name} copy`,
     );
     layer.visible = source.visible;
+    layer.opacity = source.opacity;
     this.insertLayer(layer, this.activeLayer + 1);
   }
 
@@ -375,6 +389,50 @@ export class Document {
       layer.visible = visible;
       this.changed();
     }
+  }
+
+  /**
+   * 불투명도를 바꾸고 실행 취소 한 단계로 기록한다.
+   * 슬라이더를 끄는 동안은 `previewLayerOpacity`로 바꾸고, 놓을 때 이것을 부르면 끌기 전 값에서 한 단계가 된다.
+   */
+  setLayerOpacity(index: number, opacity: number): void {
+    const layer = this.layers[index];
+    const preview = this.opacityPreview;
+    this.opacityPreview = null;
+    if (!layer || !Number.isFinite(opacity) || this.pending) {
+      if (preview) {
+        preview.layer.opacity = preview.before;
+        this.changed();
+      }
+      return;
+    }
+    const before = preview?.layer === layer ? preview.before : layer.opacity;
+    const value = clampOpacity(opacity);
+    if (value === before) {
+      if (layer.opacity !== value) {
+        layer.opacity = value;
+        this.changed();
+      }
+      return;
+    }
+    this.record({
+      redo: () => (layer.opacity = value),
+      undo: () => (layer.opacity = before),
+    });
+  }
+
+  /** 기록하지 않고 불투명도만 바꿔 보여 준다. 끝나면 `setLayerOpacity`를 불러야 한다. */
+  previewLayerOpacity(index: number, opacity: number): void {
+    const layer = this.layers[index];
+    if (!layer || !Number.isFinite(opacity) || this.pending) return;
+    if (this.opacityPreview?.layer !== layer) {
+      if (this.opacityPreview) {
+        this.opacityPreview.layer.opacity = this.opacityPreview.before;
+      }
+      this.opacityPreview = { layer, before: layer.opacity };
+    }
+    layer.opacity = clampOpacity(opacity);
+    this.changed();
   }
 
   // ---- 프레임 ----
@@ -514,7 +572,13 @@ export class Document {
 
   private newLayer(cels: (PixelImage | null)[], name?: string): Layer {
     const id = this.nextLayerId++;
-    return { id, name: name ?? `Layer ${id}`, visible: true, cels };
+    return {
+      id,
+      name: name ?? `Layer ${id}`,
+      visible: true,
+      opacity: MAX_LAYER_OPACITY,
+      cels,
+    };
   }
 
   private layerById(id: number): Layer | undefined {
