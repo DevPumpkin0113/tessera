@@ -745,8 +745,15 @@ export class Editor {
     }
   }
 
-  wheel(point: Point, deltaY: number): void {
+  /**
+   * 휠은 확대·축소, Ctrl+휠은 붓 크기(Aseprite 기본). 붓 크기는 Aseprite처럼 아래로 굴리면 커진다.
+   */
+  wheel(point: Point, deltaY: number, ctrl = false): void {
     if (deltaY === 0) {
+      return;
+    }
+    if (ctrl) {
+      this.stepBrushSize(deltaY > 0 ? 1 : -1);
       return;
     }
     const layout = this.currentLayout();

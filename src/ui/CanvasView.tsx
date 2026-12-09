@@ -38,7 +38,7 @@ export function CanvasView() {
     // React의 onWheel은 passive라 기본 동작(창 확대)을 막을 수 없어 직접 단다.
     const onWheel = (event: WheelEvent) => {
       event.preventDefault();
-      editor.wheel(pointOf(canvas, event), event.deltaY);
+      editor.wheel(pointOf(canvas, event), event.deltaY, event.ctrlKey);
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
     return () => {
