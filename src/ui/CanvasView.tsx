@@ -48,20 +48,11 @@ export function CanvasView() {
     };
   }, [editor]);
 
-  const cursor =
-    editor.panning || editor.moving
-      ? "grabbing"
-      : editor.spaceHeld || editor.tool === "hand"
-        ? "grab"
-        : editor.tool === "text"
-          ? "text"
-          : "crosshair";
-
   return (
     <canvas
       ref={canvasRef}
       className="canvas-view"
-      style={{ cursor }}
+      style={{ cursor: editor.cursor }}
       onPointerDown={(event) => {
         const canvas = event.currentTarget;
         // 창 밖에서 버튼을 떼도 pointerup을 받는다.
@@ -71,17 +62,17 @@ export function CanvasView() {
           button: event.button,
           shift: event.shiftKey,
           alt: event.altKey,
+          ctrl: event.ctrlKey,
         });
         if (event.button === MouseButton.Middle) {
           event.preventDefault();
         }
       }}
       onPointerMove={(event) =>
-        editor.pointerMove(
-          pointOf(event.currentTarget, event),
-          event.buttons,
-          event.shiftKey,
-        )
+        editor.pointerMove(pointOf(event.currentTarget, event), event.buttons, {
+          shift: event.shiftKey,
+          ctrl: event.ctrlKey,
+        })
       }
       onPointerUp={(event) => editor.pointerUp(event.button)}
       onPointerLeave={() => editor.pointerLeave()}

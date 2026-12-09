@@ -61,8 +61,7 @@ function useKeyboard(editor: Editor) {
       }
     };
     const onKeyUp = (event: KeyboardEvent) => editor.keyUp(event.code);
-    // 창이 초점을 잃으면 keyup이 오지 않으므로 Space를 뗀 것으로 본다.
-    const onBlur = () => editor.keyUp("Space");
+    const onBlur = () => editor.releaseHeldKeys();
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", onBlur);

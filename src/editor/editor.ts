@@ -12,19 +12,32 @@ import {
   constrainLine,
   constrainSquare,
   copyPixels,
+  cropMask,
   Document,
   documentFromSprite,
   ellipsePoints,
+  type FlipAxis,
+  flipShaped,
+  type Handle,
+  handleEdge,
+  HANDLES,
   type FloatingPixels,
   isValidSize,
   linePoints,
   Mask,
+  placeMask,
+  type QuarterTurns,
   type MaskMode,
   type PixelPos,
   type PixelRect,
   rectanglePoints,
+  resizeRect,
+  rotateRect,
+  rotateShaped,
   type Rgba,
   sameColorRegion,
+  scaleShaped,
+  type Shaped,
   stampPoints,
   samePos,
   spriteFromDocument,
@@ -55,6 +68,7 @@ import { renderText } from "./text";
 import {
   isBrushTool,
   isSelectionTool,
+  isTransformTool,
   type ShapeToolId,
   TOOL_IDS,
   type ToolId,
@@ -76,6 +90,10 @@ const ONION_OPACITY = 0.3;
 const NOTICE_DURATION_MS = 2500;
 /** 설정을 바꾼 뒤 저장할 때까지 기다리는 시간. */
 const SETTINGS_SAVE_DELAY_MS = 300;
+/** 크기 조절 핸들을 잡는 거리(CSS 픽셀). 핸들 가운데에서 이만큼까지 잡힌다. */
+const HANDLE_HIT_RADIUS = 6;
+/** 화살표 키에 Shift를 더하면 옮기는 픽셀 수. */
+export const NUDGE_FAR = 8;
 const APP_TITLE = import.meta.env.DEV ? "tessera (dev)" : "tessera";
 
 export interface Notice {
@@ -97,17 +115,28 @@ export interface PointerInput {
   readonly button: number;
   readonly shift: boolean;
   readonly alt: boolean;
+  /** 누르고 있는 동안 이동 도구가 된다. */
+  readonly ctrl: boolean;
+}
+
+/** 마우스를 움직이는 동안 누르고 있는 보조 키. */
+export interface PointerModifiers {
+  readonly shift: boolean;
+  readonly ctrl: boolean;
 }
 
 /** 선택 영역을 옮기거나 붙여 넣는 중인 픽셀. 내려놓기 전까지 문서의 편집 묶음이 열려 있다. */
 interface Floating {
-  pixels: FloatingPixels;
-  /** 처음 위치의 선택 영역. */
-  readonly baseMask: Mask;
-  readonly originX: number;
-  readonly originY: number;
+  /** 뒤집기·회전까지 마친, 크기를 바꾸기 전의 그림과 선택 모양. */
+  source: Shaped;
+  /** 캔버스 위 자리와 크기. 캔버스 밖으로 나가도 된다. */
+  rect: PixelRect;
+  /** `source`를 `rect` 크기로 바꾼 것. 화면과 내려놓기에 쓴다. */
+  current: Shaped;
   /** 놓기를 취소하면 돌아갈 선택 영역. */
   readonly previousSelection: Mask | null;
+  /** 선택 없이 이동 도구로 셀 전체를 끄는 중. 놓으면 선택을 남기지 않는다. */
+  readonly wholeCel: boolean;
 }
 
 /** 마우스를 누른 채 진행 중인 조작. */
@@ -130,7 +159,8 @@ type Drag =
       button: number;
     }
   | { kind: "lasso"; points: PixelPos[]; mode: MaskMode; button: number }
-  | { kind: "move"; start: PixelPos; button: number };
+  | { kind: "move"; start: PixelPos; origin: PixelPos; button: number }
+  | { kind: "resize"; handle: Handle; start: PixelRect; button: number };
 
 export class Editor {
   document: Document;
@@ -150,6 +180,10 @@ export class Editor {
   hover: PixelPos | null = null;
   /** Space를 누르고 있으면 왼쪽 드래그가 화면 이동이 된다. */
   spaceHeld = false;
+  /** Ctrl을 누르고 있으면 이동 도구가 된다. */
+  ctrlHeld = false;
+  /** 마우스 아래의 크기 조절 핸들. 커서 모양에 쓴다. */
+  private hoverHandle: Handle | null = null;
   newSpriteOpen = false;
   readonly stats = new FrameStats();
   stress: StressDriver | null = null;
@@ -360,9 +394,10 @@ export class Editor {
       {
         showGrid: this.showGrid,
         onionOpacity: this.onionSkin && !this.playing ? ONION_OPACITY : 0,
-        floating: this.floating?.pixels ?? null,
+        floating: this.floating ? floatingPixels(this.floating) : null,
         selection: this.selectionOverlay(),
         overlay: this.dragOverlay(),
+        handles: this.handleRect(),
       },
     );
     this.stats.record(started, performance.now(), work);
@@ -376,9 +411,9 @@ export class Editor {
     const floating = this.floating;
     if (floating) {
       return {
-        mask: floating.baseMask,
-        dx: floating.pixels.x - floating.originX,
-        dy: floating.pixels.y - floating.originY,
+        mask: floating.current.shape,
+        dx: floating.rect.x,
+        dy: floating.rect.y,
       };
     }
     return this.document.selection
@@ -569,7 +604,7 @@ export class Editor {
   // ---- 도구 ----
 
   setTool(tool: ToolId): void {
-    if (!isSelectionTool(tool)) {
+    if (!isTransformTool(tool)) {
       this.commitFloating();
     }
     this.tool = tool;
@@ -686,8 +721,8 @@ export class Editor {
   copy(): void {
     if (this.floating) {
       this.clipboard = {
-        ...this.floating.pixels,
-        image: this.floating.pixels.image.clone(),
+        ...floatingPixels(this.floating),
+        image: this.floating.current.image.clone(),
       };
       return;
     }
@@ -737,12 +772,18 @@ export class Editor {
       return;
     }
     this.floating = null;
-    stampPixels(this.document, floating.pixels);
+    stampPixels(this.document, floatingPixels(floating));
     this.document.endEdit();
-    this.document.selection = floating.baseMask.translated(
-      floating.pixels.x - floating.originX,
-      floating.pixels.y - floating.originY,
-    );
+    const { width, height } = this.document;
+    this.document.selection = floating.wholeCel
+      ? floating.previousSelection
+      : placeMask(
+          floating.current.shape,
+          width,
+          height,
+          floating.rect.x,
+          floating.rect.y,
+        );
     this.document.markAllDirty();
     this.notify();
   }
@@ -761,6 +802,98 @@ export class Editor {
     this.notify();
   }
 
+  // ---- 변형 ----
+
+  /** 선택 영역(없으면 셀 전체)을 뒤집는다. */
+  flip(axis: FlipAxis): void {
+    this.transform(
+      (source) => flipShaped(source, axis),
+      (rect) => rect,
+    );
+  }
+
+  /** 선택 영역(없으면 셀 전체)을 시계 방향으로 `turns`번 90도 돌린다. 가운데를 축으로 돈다. */
+  rotate(turns: QuarterTurns): void {
+    this.transform(
+      (source) => rotateShaped(source, turns),
+      (rect) => rotateRect(rect, turns),
+    );
+  }
+
+  /** 선택 영역의 픽셀을 떼어 옮긴다. 선택이 없으면 아무 일도 하지 않는다. */
+  nudge(dx: number, dy: number): void {
+    this.stopPlayback();
+    if (!this.floating && !this.liftSelection()) {
+      return;
+    }
+    const floating = this.floating!;
+    this.placeFloating({
+      ...floating.rect,
+      x: floating.rect.x + dx,
+      y: floating.rect.y + dy,
+    });
+    this.notify();
+  }
+
+  /**
+   * 떠 있는 픽셀에 변형을 건다. 선택만 있으면 먼저 떼어 내고, 선택도 없으면 셀 전체를 바꿔 바로
+   * 내려놓는다. 뒤집기·회전은 크기를 바꾸기 전 그림에 걸어 여러 번 해도 픽셀이 뭉개지지 않는다.
+   */
+  private transform(
+    change: (source: Shaped) => Shaped,
+    changeRect: (rect: PixelRect) => PixelRect,
+  ): void {
+    this.stopPlayback();
+    const wholeCel =
+      !this.floating && !this.document.selection && this.liftWholeCel();
+    if (!this.floating && !wholeCel && !this.liftSelection()) {
+      return;
+    }
+    const floating = this.floating!;
+    floating.source = change(floating.source);
+    this.placeFloating(changeRect(floating.rect));
+    if (wholeCel) {
+      this.commitFloating();
+    }
+    this.notify();
+  }
+
+  /** 떠 있는 픽셀의 자리와 크기를 바꾼다. */
+  private placeFloating(rect: PixelRect): void {
+    const floating = this.floating!;
+    floating.rect = rect;
+    floating.current = scaleShaped(floating.source, rect.width, rect.height);
+    this.document.markAllDirty();
+  }
+
+  /** 크기 조절 핸들을 그릴 사각형. 선택·이동 도구일 때만 보인다. */
+  private handleRect(): PixelRect | null {
+    if (!isTransformTool(this.tool) || this.spaceHeld) return null;
+    const drag = this.drag;
+    if (drag && drag.kind !== "resize" && drag.kind !== "move") return null;
+    const floating = this.floating;
+    if (floating) return floating.wholeCel ? null : floating.rect;
+    return this.document.selection?.bounds() ?? null;
+  }
+
+  /** 화면 좌표 `point` 아래의 크기 조절 핸들. */
+  private handleAt(point: Point, layout: CanvasLayout): Handle | null {
+    const rect = this.handleRect();
+    if (!rect) return null;
+    const { originX, originY, zoom } = layout;
+    const scale = layout.area.scale;
+    const px = point.x * scale;
+    const py = point.y * scale;
+    const reach = HANDLE_HIT_RADIUS * scale;
+    return (
+      HANDLES.find((handle) => {
+        const hx = originX + handleEdge(rect.x, rect.width, handle.sx) * zoom;
+        const hy = originY + handleEdge(rect.y, rect.height, handle.sy) * zoom;
+        return Math.abs(px - hx) <= reach && Math.abs(py - hy) <= reach;
+      }) ?? null
+    );
+  }
+
   private selectionOrAll(): Mask {
     return (
       this.document.selection ??
@@ -776,55 +909,55 @@ export class Editor {
   /** 선택 영역의 픽셀을 떼어 내 떠 있게 한다. 옮길 것이 없으면 `false`. */
   private liftSelection(): boolean {
     const selection = this.document.selection;
-    if (!selection) {
-      return false;
-    }
-    const pixels = copyPixels(this.document, selection);
+    return selection !== null && this.lift(selection, false);
+  }
+
+  /** 선택 없이 셀 전체를 떼어 낸다. 셀이 비었으면 `false`. */
+  private liftWholeCel(): boolean {
+    return this.lift(this.selectionOrAll(), true);
+  }
+
+  private lift(mask: Mask, wholeCel: boolean): boolean {
+    const pixels = copyPixels(this.document, mask);
     if (!pixels) {
       return false;
     }
+    const rect = {
+      x: pixels.x,
+      y: pixels.y,
+      width: pixels.image.width,
+      height: pixels.image.height,
+    };
+    const source = { image: pixels.image, shape: cropMask(mask, rect) };
     this.document.beginEdit();
-    clearPixels(this.document, selection);
+    clearPixels(this.document, mask);
     this.floating = {
-      pixels,
-      baseMask: selection,
-      originX: pixels.x,
-      originY: pixels.y,
-      previousSelection: selection,
+      source,
+      rect,
+      current: source,
+      previousSelection: this.document.selection,
+      wholeCel,
     };
     return true;
   }
 
   /** 붙여 넣기·텍스트처럼 새 픽셀을 떠 있게 한다. */
   private startFloating(pixels: FloatingPixels): void {
+    const { width, height } = pixels.image;
+    const shape = new Mask(
+      width,
+      height,
+      new Uint8Array(width * height).fill(1),
+    );
+    const source = { image: pixels.image, shape };
     const previousSelection = this.document.selection;
-    const baseMask = Mask.rect(this.document.width, this.document.height, {
-      x: pixels.x,
-      y: pixels.y,
-      width: pixels.image.width,
-      height: pixels.image.height,
-    });
     this.document.beginEdit();
-    this.document.selection = baseMask;
     this.floating = {
-      pixels,
-      baseMask,
-      originX: pixels.x,
-      originY: pixels.y,
+      source,
+      rect: { x: pixels.x, y: pixels.y, width, height },
+      current: source,
       previousSelection,
-    };
-    this.document.markAllDirty();
-  }
-
-  private moveFloating(dx: number, dy: number): void {
-    const floating = this.floating;
-    if (!floating) {
-      return;
-    }
-    floating.pixels = {
-      ...floating.pixels,
-      x: floating.originX + dx,
-      y: floating.originY + dy,
+      wholeCel: false,
     };
     this.document.markAllDirty();
   }
@@ -832,9 +965,9 @@ export class Editor {
   private isInsideSelection(pos: PixelPos): boolean {
     const floating = this.floating;
     if (floating) {
-      return floating.baseMask.has(
-        pos.x - (floating.pixels.x - floating.originX),
-        pos.y - (floating.pixels.y - floating.originY),
+      return floating.current.shape.has(
+        pos.x - floating.rect.x,
+        pos.y - floating.rect.y,
       );
     }
     return this.document.selection?.has(pos.x, pos.y) ?? false;
@@ -979,20 +1112,58 @@ export class Editor {
       (button === MouseButton.Left &&
         (this.spaceHeld || this.tool === "hand")) ||
       (button === MouseButton.Right && this.appSettings.rightClick === "pan");
+    this.ctrlHeld = input.ctrl;
+    const handle =
+      !panning && button === MouseButton.Left
+        ? this.handleAt(input.point, layout)
+        : null;
     if (panning) {
       this.drag = { kind: "pan", last: input.point, button };
+    } else if (handle) {
+      this.drag = this.startResizeDrag(handle, button);
     } else if (button === MouseButton.Left || button === MouseButton.Right) {
       this.drag = this.startToolDrag(pos, input);
     }
     this.notify();
   }
 
+  /** 이동 도구를 포함해 지금 마우스가 쓰는 도구. Ctrl을 누르고 있으면 이동 도구다. */
+  get activeTool(): ToolId {
+    return this.ctrlHeld ? "move" : this.tool;
+  }
+
+  private startResizeDrag(handle: Handle, button: number): Drag | null {
+    if (!this.floating && !this.liftSelection()) {
+      return null;
+    }
+    return { kind: "resize", handle, start: this.floating!.rect, button };
+  }
+
+  /** 이동 도구: 선택이 있으면 선택한 픽셀을, 없으면 셀 전체를 옮긴다. */
+  private startMoveDrag(pos: PixelPos, button: number): Drag | null {
+    if (button !== MouseButton.Left) {
+      return null;
+    }
+    const lifted =
+      this.floating !== null ||
+      this.liftSelection() ||
+      (!this.document.selection && this.liftWholeCel());
+    if (!lifted) {
+      return null;
+    }
+    const { x, y } = this.floating!.rect;
+    return { kind: "move", start: pos, origin: { x, y }, button };
+  }
+
   private startToolDrag(pos: PixelPos, input: PointerInput): Drag | null {
     const { button } = input;
     const slot: ColorSlot =
       button === MouseButton.Left ? "foreground" : "background";
-    const tool = this.tool;
+    const tool = this.activeTool;
 
+    if (tool === "move") {
+      return this.startMoveDrag(pos, button);
+    }
     if (isSelectionTool(tool)) {
       return this.startSelectionDrag(tool, pos, input);
     }
@@ -1070,7 +1241,8 @@ export class Editor {
       this.isInsideSelection(pos)
     ) {
       if (this.floating || this.liftSelection()) {
-        return { kind: "move", start: pos, button };
+        const { x, y } = this.floating!.rect;
+        return { kind: "move", start: pos, origin: { x, y }, button };
       }
     }
     this.commitFloating();
@@ -1091,17 +1263,31 @@ export class Editor {
   }
 
   /** `buttons`는 `PointerEvent.buttons`(누르고 있는 버튼들의 비트). */
-  pointerMove(point: Point, buttons: number, shift: boolean): void {
+  pointerMove(
+    point: Point,
+    buttons: number,
+    modifiers: PointerModifiers,
+  ): void {
     const layout = this.currentLayout();
     const pos = layout.pixelAt(point);
     const drag = this.drag;
+    if (modifiers.ctrl !== this.ctrlHeld && !drag) {
+      this.ctrlHeld = modifiers.ctrl;
+      this.notify();
+    }
 
     // 버튼을 뗀 이벤트를 놓쳤으면 여기서 끝낸다.
     if (drag && (buttons & buttonBit(drag.button)) === 0) {
       this.finishDrag();
       this.notify();
     } else if (drag) {
-      this.continueDrag(drag, point, pos, shift, layout);
+      this.continueDrag(drag, point, pos, modifiers.shift, layout);
+    }
+
+    const handle = this.drag ? null : this.handleAt(point, layout);
+    if (handle !== this.hoverHandle) {
+      this.hoverHandle = handle;
+      this.notify();
     }
 
     const hover = this.document.contains(pos) ? pos : null;
@@ -1148,9 +1334,32 @@ export class Editor {
           this.requestFrame();
         }
         return;
-      case "move":
-        this.moveFloating(pos.x - drag.start.x, pos.y - drag.start.y);
-        return this.notify();
+      case "move": {
+        const rect = this.floating!.rect;
+        const x = drag.origin.x + pos.x - drag.start.x;
+        const y = drag.origin.y + pos.y - drag.start.y;
+        if (x !== rect.x || y !== rect.y) {
+          this.placeFloating({ ...rect, x, y });
+          this.notify();
+        }
+        return;
+      }
+      case "resize": {
+        const { originX, originY, zoom } = layout;
+        const scale = layout.area.scale;
+        const next = resizeRect(
+          drag.start,
+          drag.handle,
+          Math.round((point.x * scale - originX) / zoom),
+          Math.round((point.y * scale - originY) / zoom),
+          shift,
+        );
+        if (!sameRect(next, this.floating!.rect)) {
+          this.placeFloating(next);
+          this.notify();
+        }
+        return;
+      }
     }
   }
 
@@ -1162,10 +1371,23 @@ export class Editor {
   }
 
   pointerLeave(): void {
-    if (this.hover) {
+    if (this.hover || this.hoverHandle) {
       this.hover = null;
+      this.hoverHandle = null;
       this.notify();
     }
+  }
+
+  /** 캔버스 위 마우스 커서(CSS `cursor`). */
+  get cursor(): string {
+    const drag = this.drag;
+    if (drag?.kind === "pan" || drag?.kind === "move") return "grabbing";
+    const handle = drag?.kind === "resize" ? drag.handle : this.hoverHandle;
+    if (handle) return resizeCursor(handle);
+    if (this.spaceHeld || this.tool === "hand") return "grab";
+    if (this.activeTool === "move") return "move";
+    if (this.tool === "text") return "text";
+    return "crosshair";
   }
 
   /** 진행 중인 조작을 끝낸다. 그리기면 실행 취소 기록에 남긴다. */
@@ -1179,6 +1401,11 @@ export class Editor {
         return;
       case "shape":
         this.document.endEdit();
+        return;
+      case "move":
+      case "resize":
+        // 선택 없이 옮긴 셀 전체는 놓는 즉시 내려놓는다.
+        if (this.floating?.wholeCel) this.commitFloating();
         return;
       case "selectRect":
         // 끌지 않고 누르기만 했으면 선택을 푼다.
@@ -1222,6 +1449,8 @@ export class Editor {
     if (drag.kind === "paint" || drag.kind === "shape") {
       this.document.revertPending();
       this.document.endEdit();
+    } else if (this.floating?.wholeCel) {
+      this.cancelFloating();
     }
     return true;
   }
@@ -1323,14 +1552,6 @@ export class Editor {
     }
   }
 
-  get panning(): boolean {
-    return this.drag?.kind === "pan";
-  }
-
-  get moving(): boolean {
-    return this.drag?.kind === "move";
-  }
-
   // ---- 키보드·명령 ----
 
   /** 처리했으면 `true`. 호출한 쪽이 브라우저 기본 동작을 막는다. */
@@ -1341,6 +1562,10 @@ export class Editor {
         this.notify();
       }
       return true;
+    }
+    if (key.code === "ControlLeft" || key.code === "ControlRight") {
+      this.setCtrlHeld(true);
+      return false;
     }
     const command = this.keymap.commandFor(key);
     if (!command) {
@@ -1355,6 +1580,22 @@ export class Editor {
       this.spaceHeld = false;
       this.notify();
     }
+    if (code === "ControlLeft" || code === "ControlRight") {
+      this.setCtrlHeld(false);
+    }
+  }
+
+  /** 창이 초점을 잃으면 keyup이 오지 않으므로 누르고 있던 키를 모두 뗀 것으로 본다. */
+  releaseHeldKeys(): void {
+    this.keyUp("Space");
+    this.setCtrlHeld(false);
+  }
+
+  private setCtrlHeld(held: boolean): void {
+    // 끄는 도중에 도구가 바뀌지 않게 한다.
+    if (this.ctrlHeld === held || this.drag) return;
+    this.ctrlHeld = held;
+    this.notify();
   }
 
   /** 메뉴에 보일 상태. 켜고 끄는 명령은 `checked`, 지금 할 수 없는 명령은 `enabled: false`. */
@@ -1372,6 +1613,15 @@ export class Editor {
       case "edit.apply":
       case "edit.cancel":
         return { enabled: this.hasFloating };
+      case "edit.nudgeLeft":
+      case "edit.nudgeRight":
+      case "edit.nudgeUp":
+      case "edit.nudgeDown":
+      case "edit.nudgeLeftFar":
+      case "edit.nudgeRightFar":
+      case "edit.nudgeUpFar":
+      case "edit.nudgeDownFar":
+        return { enabled: this.hasSelection };
       case "view.grid":
         return { checked: this.showGrid, enabled: true };
       case "view.onionSkin":
@@ -1453,6 +1703,19 @@ export class Editor {
       "edit.selectAll": () => this.selectAll(),
       "edit.deselect": () => this.deselect(),
       "edit.apply": () => this.commitFloating(),
+      "edit.flipHorizontal": () => this.flip("horizontal"),
+      "edit.flipVertical": () => this.flip("vertical"),
+      "edit.rotateClockwise": () => this.rotate(1),
+      "edit.rotate180": () => this.rotate(2),
+      "edit.rotateCounterclockwise": () => this.rotate(3),
+      "edit.nudgeLeft": () => this.nudge(-1, 0),
+      "edit.nudgeRight": () => this.nudge(1, 0),
+      "edit.nudgeUp": () => this.nudge(0, -1),
+      "edit.nudgeDown": () => this.nudge(0, 1),
+      "edit.nudgeLeftFar": () => this.nudge(-NUDGE_FAR, 0),
+      "edit.nudgeRightFar": () => this.nudge(NUDGE_FAR, 0),
+      "edit.nudgeUpFar": () => this.nudge(0, -NUDGE_FAR),
+      "edit.nudgeDownFar": () => this.nudge(0, NUDGE_FAR),
       "edit.cancel": () => {
         if (this.cancelDrag()) this.notify();
         else if (this.floating) this.cancelFloating();
@@ -1681,6 +1944,7 @@ export class Editor {
     this.floating = null;
     this.lastPoint = null;
     this.hover = null;
+    this.hoverHandle = null;
     this.document = document;
     this.path = path;
     this.paletteChanged = false;
@@ -1699,6 +1963,27 @@ export class Editor {
 }
 
 /** 두 모서리 픽셀(포함)을 잇는 사각형. */
+/** 떠 있는 픽셀을 합성·내려놓기에 쓰는 모양으로. */
+function floatingPixels(floating: Floating): FloatingPixels {
+  return {
+    image: floating.current.image,
+    x: floating.rect.x,
+    y: floating.rect.y,
+  };
+}
+
+function resizeCursor(handle: Handle): string {
+  if (handle.sx === 0) return "ns-resize";
+  if (handle.sy === 0) return "ew-resize";
+  return handle.sx === handle.sy ? "nwse-resize" : "nesw-resize";
+}
+
+function sameRect(a: PixelRect, b: PixelRect): boolean {
+  return (
+    a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
+  );
+}
+
 function rectBetween(a: PixelPos, b: PixelPos): PixelRect {
   const x = Math.min(a.x, b.x);
   const y = Math.min(a.y, b.y);

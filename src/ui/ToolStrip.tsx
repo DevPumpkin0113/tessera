@@ -7,6 +7,7 @@ import {
   IconHandStop,
   IconLasso,
   IconLine,
+  IconArrowsMove,
   IconMarquee2,
   IconPencil,
   IconSquare,
@@ -19,6 +20,7 @@ import { commandTitle } from "./menus";
 import { useEditor } from "./useEditor";
 
 const TOOL_ICONS: Record<ToolId, ComponentType<IconProps>> = {
+  move: IconArrowsMove,
   select: IconMarquee2,
   lasso: IconLasso,
   magicWand: IconWand,

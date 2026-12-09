@@ -13,3 +13,4 @@ export * from "./package";
 export * from "./raster";
 export * from "./sprite";
 export * from "./stroke";
+export * from "./transform";

@@ -8,6 +8,7 @@ tessera 단축키는 Aseprite에 맞추지 않고 사용자가 정한다. 코드
 - 기본 키: `src/editor/keymap.ts`의 `DEFAULT_BINDINGS`. 비어 있는 명령은 메뉴·버튼으로만 쓴다.
 - 메뉴와 툴팁은 키맵에서 키를 읽어 보여 주므로 따로 고칠 곳이 없다.
 - 붓 크기는 `brush.smaller`·`brush.bigger`(기본 `[`·`]`). 지금 도구의 붓을 한 칸씩 바꾸고, 지우개는 자기 붓을 바꾼다.
+- 선택 영역 변형: `edit.flipHorizontal`·`edit.flipVertical`(기본 `Shift+H`·`Shift+V`), `edit.rotateClockwise`·`edit.rotateCounterclockwise`(기본 `Shift+R`·`Alt+Shift+R`), `edit.rotate180`(키 없음). 화살표 키는 선택한 픽셀을 1픽셀(`edit.nudgeLeft` 등), Shift+화살표는 8픽셀(`edit.nudgeLeftFar` 등) 옮긴다. 이동 도구는 `tool.move`(기본 `V`).
 - 키는 물리 키(`KeyboardEvent.code`)로 비교한다. 자판 배치나 Shift로 바뀐 글자와 상관없다.
 
 ## 사용자 설정 파일
@@ -33,6 +34,7 @@ tessera 단축키는 Aseprite에 맞추지 않고 사용자가 정한다. 코드
 명령이 아니라 누르고 있는 동안만 바뀌는 조작이라 키맵에 넣지 않았다. 바꾸려면 `src/editor/editor.ts`를 고친다.
 
 - Space: 누르고 있는 동안 왼쪽 드래그가 화면 이동.
+- Ctrl: 누르고 있는 동안 이동 도구.
 - Alt: 그리는 도구에서 누르고 있는 동안 스포이트. 선택 도구에서는 빼기.
 - Shift: 직선·도형 제한, 연필 직선 잇기, 선택 더하기.
 

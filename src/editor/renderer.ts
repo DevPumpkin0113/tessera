@@ -2,6 +2,8 @@ import {
   compositeRect,
   type Document,
   type FloatingPixels,
+  handleEdge,
+  HANDLES,
   type Mask,
   type PixelPos,
   type PixelRect,
@@ -18,6 +20,8 @@ const CHECKER_LIGHT = "#c8c8c8";
 const CHECKER_DARK = "#989898";
 /** 선택 외곽선 점선 한 토막(장치 픽셀). */
 const DASH = 4;
+/** 크기 조절 핸들 한 변(CSS 픽셀). */
+const HANDLE_SIZE = 7;
 
 /** 마우스로 끄는 동안 그림 위에 겹쳐 보이는 모양. */
 export type Overlay =
@@ -34,6 +38,8 @@ export interface PaintOptions {
   /** 선택 외곽선. 떠 있는 픽셀을 옮기는 중이면 `dx`, `dy`만큼 옮겨 그린다. */
   selection: { mask: Mask; dx: number; dy: number } | null;
   overlay: Overlay | null;
+  /** 크기 조절 핸들을 둘레에 그릴 사각형(캔버스 픽셀). */
+  handles: PixelRect | null;
 }
 
 /**
@@ -77,6 +83,9 @@ export class CanvasRenderer {
     }
     if (options.overlay) {
       paintOverlay(context, layout, options.overlay);
+    }
+    if (options.handles) {
+      paintHandles(context, layout, options.handles);
     }
     return uploaded;
   }
@@ -214,6 +223,30 @@ function paintOverlay(
     });
   }
   strokeDashed(context);
+}
+
+/** 모서리와 변 가운데에 작은 흰 사각형(검은 테두리)을 그린다. */
+function paintHandles(
+  context: CanvasRenderingContext2D,
+  layout: CanvasLayout,
+  rect: PixelRect,
+): void {
+  const { originX, originY, zoom } = layout;
+  const size = Math.round(HANDLE_SIZE * layout.area.scale);
+  const half = Math.floor(size / 2);
+  context.lineWidth = 1;
+  for (const handle of HANDLES) {
+    const x = Math.round(
+      originX + handleEdge(rect.x, rect.width, handle.sx) * zoom,
+    );
+    const y = Math.round(
+      originY + handleEdge(rect.y, rect.height, handle.sy) * zoom,
+    );
+    context.fillStyle = "#ffffff";
+    context.fillRect(x - half, y - half, size, size);
+    context.strokeStyle = "#000000";
+    context.strokeRect(x - half + 0.5, y - half + 0.5, size - 1, size - 1);
+  }
 }
 
 function strokeDashed(context: CanvasRenderingContext2D): void {
