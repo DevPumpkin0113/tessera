@@ -159,15 +159,25 @@ export async function saveSprite(
   await invoke("save_sprite", encodeSpritePackage(sprite, path));
 }
 
-export interface KeymapFile {
+export interface ConfigFile {
   /** 설정 파일 위치. 파일이 없어도 만들 위치를 알려 준다. */
   path: string;
   /** 파일 내용. 파일이 없으면 `null`. */
   contents: string | null;
 }
 
-export function readKeymapFile(): Promise<KeymapFile> {
-  return invoke<KeymapFile>("read_keymap");
+/** 앱 설정 폴더의 사용자 파일. Rust 쪽이 허용한 이름만 읽고 쓴다(`lib.rs`). */
+export type ConfigName = "keymap.json" | "settings.json";
+
+export function readConfigFile(name: ConfigName): Promise<ConfigFile> {
+  return invoke<ConfigFile>("read_config", { name });
+}
+
+export async function writeConfigFile(
+  name: "settings.json",
+  contents: string,
+): Promise<void> {
+  await invoke("write_config", { name, contents });
 }
 
 /** PNG로 저장하면 레이어·프레임이 남지 않는다고 알리고 계속할지 묻는다. */

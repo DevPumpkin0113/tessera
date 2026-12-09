@@ -1,5 +1,6 @@
 import { type CommandId, COMMANDS, ZOOM_PRESETS } from "../editor/commands";
 import { type Editor } from "../editor/editor";
+import { RIGHT_CLICK_MODES } from "../editor/settings";
 import { TOOL_GROUPS } from "../editor/tools";
 
 export interface MenuItem {
@@ -72,10 +73,14 @@ const MENU_LAYOUT: MenuLayout = [
   },
   {
     label: "Tools",
-    items: TOOL_GROUPS.flatMap((group, i) => [
-      ...(i > 0 ? (["-"] as const) : []),
-      ...group.map((tool) => `tool.${tool}` as const),
-    ]),
+    items: [
+      ...TOOL_GROUPS.flatMap((group, i): (CommandId | "-")[] => [
+        ...(i > 0 ? (["-"] as const) : []),
+        ...group.map((tool) => `tool.${tool}` as const),
+      ]),
+      "-",
+      ...RIGHT_CLICK_MODES.map((mode) => `rightClick.${mode}` as const),
+    ],
   },
   {
     label: "Layer",
@@ -136,7 +141,7 @@ export function commandEntries(
 
 /**
  * 우클릭 패널 구성. 패널은 아래 자리에서만 열리고, 나머지 자리의 우클릭은 아무것도 띄우지 않는다.
- * 캔버스와 팔레트 칸은 오른쪽 버튼이 배경색 그리기·고르기라서 패널을 두지 않는다.
+ * 캔버스는 오른쪽 버튼 동작을 설정으로 고르고(`docs/keymap.md`), 팔레트 칸은 배경색 고르기라서 패널을 두지 않는다.
  */
 const LAYER_CONTEXT_ITEMS: (CommandId | "-")[] = [
   "layer.new",

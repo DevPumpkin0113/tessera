@@ -34,6 +34,14 @@ import { DEFAULT_BINDINGS, type KeyInput, Keymap } from "./keymap";
 import { MAX_PALETTE_COLORS, Palette } from "./palette";
 import * as platform from "./platform";
 import { CanvasRenderer, type Overlay } from "./renderer";
+import {
+  type AppSettings,
+  DEFAULT_SETTINGS,
+  parseSettings,
+  RIGHT_CLICK_MODES,
+  type RightClickMode,
+  serializeSettings,
+} from "./settings";
 import { FrameStats } from "./stats";
 import { noiseImage, StressDriver } from "./stress";
 import { renderText, type TextStyle } from "./text";
@@ -211,9 +219,9 @@ export class Editor {
 
   /** 사용자 단축키 파일을 읽어 기본값에 덮어쓴다. 문제가 있으면 오류 창으로 알린다. */
   async loadKeymap(): Promise<void> {
-    let file: platform.KeymapFile;
+    let file: platform.ConfigFile;
     try {
-      file = await platform.readKeymapFile();
+      file = await platform.readConfigFile("keymap.json");
     } catch (error) {
       await platform.showError("Could not read keymap", String(error));
       return;
@@ -245,6 +253,62 @@ export class Editor {
 
   /** 단축키 설정 파일 위치. 읽기 전이면 `null`. */
   keymapPath: string | null = null;
+
+  // ---- 사용자 설정 ----
+
+  /** 화면에서 바꾸는 설정. 바꾸면 바로 `settings.json`에 저장한다. */
+  readonly appSettings: AppSettings = { ...DEFAULT_SETTINGS };
+
+  /** 설정 파일을 읽는다. 없으면 기본값을 쓰고, 문제가 있으면 오류 창으로 알린다. */
+  async loadSettings(): Promise<void> {
+    let file: platform.ConfigFile;
+    try {
+      file = await platform.readConfigFile("settings.json");
+    } catch (error) {
+      await platform.showError("Could not read settings", String(error));
+      return;
+    }
+    if (file.contents === null) {
+      return;
+    }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(file.contents);
+    } catch (error) {
+      await platform.showError(
+        "Could not read settings",
+        `${file.path}\n${error}`,
+      );
+      return;
+    }
+    const { settings, problems } = parseSettings(parsed);
+    Object.assign(this.appSettings, settings);
+    this.notify();
+    if (problems.length > 0) {
+      await platform.showError(
+        "Some settings were skipped",
+        `${file.path}\n\n${problems.join("\n")}`,
+      );
+    }
+  }
+
+  setRightClickMode(mode: RightClickMode): void {
+    if (this.appSettings.rightClick === mode) return;
+    this.appSettings.rightClick = mode;
+    this.notify();
+    void this.saveSettings();
+  }
+
+  private async saveSettings(): Promise<void> {
+    try {
+      await platform.writeConfigFile(
+        "settings.json",
+        serializeSettings(this.appSettings),
+      );
+    } catch (error) {
+      await platform.showError("Could not save settings", String(error));
+    }
+  }
 
   // ---- 캔버스 ----
 
@@ -864,7 +928,9 @@ export class Editor {
     const { button } = input;
     const panning =
       button === MouseButton.Middle ||
-      (button === MouseButton.Left && (this.spaceHeld || this.tool === "hand"));
+      (button === MouseButton.Left &&
+        (this.spaceHeld || this.tool === "hand")) ||
+      (button === MouseButton.Right && this.appSettings.rightClick === "pan");
     if (panning) {
       this.drag = { kind: "pan", last: input.point, button };
     } else if (button === MouseButton.Left || button === MouseButton.Right) {
@@ -889,15 +955,18 @@ export class Editor {
       return { kind: "pick", slot, button };
     }
     const color = this.color(slot);
+    // 설정이 "지우기"면 그리는 도구의 오른쪽 버튼은 어느 도구든 지우개 획이다.
+    if (
+      button === MouseButton.Right &&
+      this.appSettings.rightClick === "erase" &&
+      tool !== "hand"
+    ) {
+      return this.beginPaint("eraser", color, pos, input);
+    }
     switch (tool) {
       case "pencil":
-      case "eraser": {
-        const from = input.shift ? this.lastPoint : null;
-        const stroke = from
-          ? Stroke.beginLine(this.document, tool, color, from, pos)
-          : Stroke.begin(this.document, tool, color, pos);
-        return { kind: "paint", stroke, button };
-      }
+      case "eraser":
+        return this.beginPaint(tool, color, pos, input);
       case "fill":
         this.fill(pos, color);
         return null;
@@ -913,6 +982,20 @@ export class Editor {
       case "hand":
         return null;
     }
+  }
+
+  /** 연필·지우개 획을 시작한다. Shift면 마지막 점에서 직선으로 잇는다. */
+  private beginPaint(
+    tool: "pencil" | "eraser",
+    color: Rgba,
+    pos: PixelPos,
+    input: PointerInput,
+  ): Drag {
+    const from = input.shift ? this.lastPoint : null;
+    const stroke = from
+      ? Stroke.beginLine(this.document, tool, color, from, pos)
+      : Stroke.begin(this.document, tool, color, pos);
+    return { kind: "paint", stroke, button: input.button };
   }
 
   private startSelectionDrag(
@@ -1251,6 +1334,12 @@ export class Editor {
     if (id.startsWith("tool.")) {
       return { checked: this.tool === id.slice("tool.".length), enabled: true };
     }
+    if (id.startsWith("rightClick.")) {
+      return {
+        checked: this.appSettings.rightClick === id.slice("rightClick.".length),
+        enabled: true,
+      };
+    }
     return { enabled: true };
   }
 
@@ -1265,6 +1354,10 @@ export class Editor {
     const zoom = ZOOM_PRESETS.find((z) => id === `view.zoom${z}`);
     if (zoom) {
       return this.zoomTo(zoom);
+    }
+    const rightClick = RIGHT_CLICK_MODES.find((m) => id === `rightClick.${m}`);
+    if (rightClick) {
+      return this.setRightClickMode(rightClick);
     }
     // 파일 명령은 획 도중이나 다른 파일 작업 중에는 받지 않는다.
     if (id.startsWith("file.") && (this.drag || this.busy)) {

@@ -3,6 +3,11 @@
  * 키 연결은 `keymap.ts`에만 둔다.
  */
 
+import {
+  RIGHT_CLICK_LABELS,
+  RIGHT_CLICK_MODES,
+  type RightClickMode,
+} from "./settings";
 import { TOOL_IDS, TOOL_LABELS, type ToolId } from "./tools";
 
 /** 숫자 키 자리로 고르는 확대 단계(캔버스 픽셀당 장치 픽셀). */
@@ -62,9 +67,13 @@ const BASE_COMMANDS = {
 
 type ToolCommandId = `tool.${ToolId}`;
 type ZoomCommandId = `view.zoom${(typeof ZOOM_PRESETS)[number]}`;
+type RightClickCommandId = `rightClick.${RightClickMode}`;
 
 export type CommandId =
-  keyof typeof BASE_COMMANDS | ToolCommandId | ZoomCommandId;
+  | keyof typeof BASE_COMMANDS
+  | ToolCommandId
+  | ZoomCommandId
+  | RightClickCommandId;
 
 export const COMMANDS: Record<CommandId, CommandInfo> = {
   ...BASE_COMMANDS,
@@ -77,6 +86,12 @@ export const COMMANDS: Record<CommandId, CommandInfo> = {
       { label: `Zoom ${zoom * 100}%` },
     ]),
   ) as Record<ZoomCommandId, CommandInfo>),
+  ...(Object.fromEntries(
+    RIGHT_CLICK_MODES.map((mode) => [
+      `rightClick.${mode}`,
+      { label: `Right-click: ${RIGHT_CLICK_LABELS[mode]}` },
+    ]),
+  ) as Record<RightClickCommandId, CommandInfo>),
 };
 
 export function isCommandId(value: string): value is CommandId {

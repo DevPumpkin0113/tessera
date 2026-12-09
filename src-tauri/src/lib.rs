@@ -80,32 +80,52 @@ fn parse_save_body(body: &[u8]) -> Result<(PathBuf, u32, u32, &[u8]), String> {
     Ok((PathBuf::from(path), width, height, &rest[path_len..]))
 }
 
-/// 사용자 단축키 설정 파일 이름. 앱 설정 폴더(`%APPDATA%/com.tessera.editor/`)에 둔다.
-const KEYMAP_FILE: &str = "keymap.json";
+/// 앱 설정 폴더(`%APPDATA%/com.tessera.editor/`)에 두는 사용자 파일.
+/// 단축키(`keymap.json`)는 사용자가 직접 고치는 파일이라 읽기만 하고,
+/// 설정(`settings.json`)은 화면에서 바꾼 값을 앱이 쓴다.
+const READABLE_CONFIG_FILES: [&str; 2] = ["keymap.json", "settings.json"];
+const WRITABLE_CONFIG_FILES: [&str; 1] = ["settings.json"];
 
-/// 단축키 설정 파일 내용과 경로. 파일이 없으면 내용은 `None`이다. 해석은 화면 쪽이 한다.
+/// 설정 파일 내용과 경로. 파일이 없으면 내용은 `None`이다. 해석은 화면 쪽이 한다.
 #[derive(serde::Serialize)]
-struct KeymapFile {
+struct ConfigFile {
     path: String,
     contents: Option<String>,
 }
 
-#[tauri::command]
-fn read_keymap(app: tauri::AppHandle) -> Result<KeymapFile, String> {
-    let path = app
+fn config_path(app: &tauri::AppHandle, name: &str, allowed: &[&str]) -> Result<PathBuf, String> {
+    if !allowed.contains(&name) {
+        return Err(format!("unknown config file: {name}"));
+    }
+    Ok(app
         .path()
         .app_config_dir()
         .map_err(|error| error.to_string())?
-        .join(KEYMAP_FILE);
+        .join(name))
+}
+
+#[tauri::command]
+fn read_config(app: tauri::AppHandle, name: String) -> Result<ConfigFile, String> {
+    let path = config_path(&app, &name, &READABLE_CONFIG_FILES)?;
     let contents = match std::fs::read_to_string(&path) {
         Ok(text) => Some(text),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => return Err(format!("{}: {error}", path.display())),
     };
-    Ok(KeymapFile {
+    Ok(ConfigFile {
         path: path.display().to_string(),
         contents,
     })
+}
+
+#[tauri::command]
+fn write_config(app: tauri::AppHandle, name: String, contents: String) -> Result<(), String> {
+    let path = config_path(&app, &name, &WRITABLE_CONFIG_FILES)?;
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
+    }
+    file::write_atomically(&path, contents.as_bytes())
+        .map_err(|error| format!("{}: {error}", path.display()))
 }
 
 /// `--bench` 결과를 터미널에 출력하고 앱을 끝낸다.
@@ -131,7 +151,8 @@ pub fn run() {
             save_png,
             load_sprite,
             save_sprite,
-            read_keymap,
+            read_config,
+            write_config,
             finish_bench
         ])
         .run(tauri::generate_context!())
