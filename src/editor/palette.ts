@@ -3,6 +3,11 @@ import { colorsEqual, fromRgbHex, type Rgba } from "../core";
 /** 팔레트에 둘 수 있는 최대 색 수. */
 export const MAX_PALETTE_COLORS = 256;
 
+export type PaletteAddResult =
+  | { kind: "added"; index: number }
+  | { kind: "exists"; index: number }
+  | { kind: "full" };
+
 /** 새 문서의 기본 팔레트(16색). */
 export const DEFAULT_PALETTE: readonly Rgba[] = [
   0x000000, 0x1d2b53, 0x7e2553, 0x008751, 0xab5236, 0x5f574f, 0xc2c3c7,
@@ -33,19 +38,19 @@ export class Palette {
       index !== null && index >= 0 && index < this.colors.length ? index : null;
   }
 
-  /** 색을 끝에 넣고 그 칸을 고른다. 이미 있으면 그 칸을 고르기만 한다. 넣거나 골랐으면 `true`. */
-  add(color: Rgba): boolean {
+  /** 색을 끝에 넣고 그 칸을 고른다. 이미 있으면 넣지 않고 그 칸을 고르기만 한다. */
+  add(color: Rgba): PaletteAddResult {
     const existing = this.colors.findIndex((c) => colorsEqual(c, color));
     if (existing >= 0) {
       this.selected = existing;
-      return true;
+      return { kind: "exists", index: existing };
     }
     if (this.colors.length >= MAX_PALETTE_COLORS) {
-      return false;
+      return { kind: "full" };
     }
     this.colors.push(color);
     this.selected = this.colors.length - 1;
-    return true;
+    return { kind: "added", index: this.selected };
   }
 
   /** 고른 칸을 지운다. 다음 칸(없으면 앞 칸)을 고른다. */

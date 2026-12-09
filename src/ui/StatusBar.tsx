@@ -19,8 +19,18 @@ export function StatusBar() {
   const s = editor.stats.summary();
   const cursor = editor.hover ? `${editor.hover.x}, ${editor.hover.y}` : "-";
   const scale = window.devicePixelRatio.toFixed(2);
+  const notice = editor.notice;
   return (
     <div className="status-bar">
+      {notice && (
+        <span
+          key={notice.id}
+          className={`status-notice ${notice.warning ? "warning" : ""}`}
+          role="status"
+        >
+          {notice.text}
+        </span>
+      )}
       <span>
         {editor.document.width}×{editor.document.height}
       </span>

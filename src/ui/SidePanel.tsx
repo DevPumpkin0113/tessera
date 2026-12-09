@@ -19,12 +19,11 @@ import { useContextMenu } from "./useContextMenu";
 import { commandTitle, layerContextMenu } from "./menus";
 import { useEditor } from "./useEditor";
 
-/** 오른쪽 패널. 위는 색과 팔레트, 아래는 레이어. */
+/** 오른쪽 패널. 위는 색(선택기와 팔레트를 한 영역에), 아래는 레이어. */
 export function SidePanel() {
   return (
     <aside className="side-panel">
       <ColorSection />
-      <PaletteSection />
       <LayersSection />
     </aside>
   );
@@ -35,6 +34,9 @@ function ColorSection() {
   const slot = editor.editingSlot;
   return (
     <section className="panel-section">
+      <div className="section-header">
+        <h3>Color</h3>
+      </div>
       <div className="color-pair">
         <SlotWell slot="foreground" />
         <SlotWell slot="background" />
@@ -50,6 +52,7 @@ function ColorSection() {
         color={editor.color(slot)}
         onChange={(color) => editor.setColor(slot, color)}
       />
+      <Palette />
     </section>
   );
 }
@@ -73,13 +76,17 @@ function SlotWell({ slot }: { slot: ColorSlot }) {
   );
 }
 
-function PaletteSection() {
+/** 팔레트 칸과 편집 버튼. 색 영역 안, 선택기 아래에 둔다. */
+function Palette() {
   const editor = useEditor();
   const { palette } = editor;
   return (
-    <section className="panel-section">
-      <div className="section-header">
-        <h3>Palette</h3>
+    <>
+      <div className="palette-tools">
+        <span className="palette-count">
+          {palette.colors.length}{" "}
+          {palette.colors.length === 1 ? "color" : "colors"}
+        </span>
         <BarButton
           title={commandTitle(editor, "color.addToPalette")}
           onClick={() => editor.addColorToPalette()}
@@ -103,6 +110,9 @@ function PaletteSection() {
       </div>
       <div className="palette-grid">
         {palette.colors.map((color, index) => {
+          // 알림이 가리키는 칸은 알림마다 새로 그려 반짝임을 다시 튼다.
+          const flash =
+            editor.notice?.paletteIndex === index ? editor.notice : null;
           const role = colorsEqual(color, editor.foreground)
             ? "fg"
             : colorsEqual(color, editor.background)
@@ -110,8 +120,8 @@ function PaletteSection() {
               : "";
           return (
             <div
-              key={index}
-              className={`swatch checker ${role} ${palette.selected === index ? "selected" : ""}`}
+              key={flash ? `${index}:${flash.id}` : index}
+              className={`swatch checker ${role} ${palette.selected === index ? "selected" : ""} ${flash ? "flash" : ""}`}
               title={`${toHex(color)} — left: foreground, right: background`}
               onPointerDown={(event) => {
                 if (event.button === MouseButton.Left)
@@ -125,7 +135,7 @@ function PaletteSection() {
           );
         })}
       </div>
-    </section>
+    </>
   );
 }
 

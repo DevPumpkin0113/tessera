@@ -27,10 +27,11 @@ import {
   stampPixels,
   Stroke,
   WHITE,
+  toHex,
 } from "../core";
 import { type CommandId, COMMANDS, ZOOM_PRESETS } from "./commands";
 import { DEFAULT_BINDINGS, type KeyInput, Keymap } from "./keymap";
-import { Palette } from "./palette";
+import { MAX_PALETTE_COLORS, Palette } from "./palette";
 import * as platform from "./platform";
 import { CanvasRenderer, type Overlay } from "./renderer";
 import { FrameStats } from "./stats";
@@ -55,7 +56,18 @@ const DEFAULT_ZOOM = 16;
 const BENCH_DURATION_MS = 5000;
 /** 어니언 스킨으로 앞뒤 프레임을 비쳐 그리는 불투명도. */
 const ONION_OPACITY = 0.3;
+/** 상태 막대 알림이 떠 있는 시간. */
+const NOTICE_DURATION_MS = 2500;
 const APP_TITLE = import.meta.env.DEV ? "tessera (dev)" : "tessera";
+
+export interface Notice {
+  id: number;
+  text: string;
+  /** 함께 반짝일 팔레트 칸. */
+  paletteIndex: number | null;
+  /** 바라던 일이 일어나지 않았음을 알리는 알림(중복, 가득 참). */
+  warning: boolean;
+}
 
 export type ColorSlot = "foreground" | "background";
 
@@ -150,6 +162,8 @@ export class Editor {
   private lastPoint: PixelPos | null = null;
   /** 파일 대화상자처럼 끝날 때까지 다른 파일 명령을 받지 않는 작업. */
   private busy = false;
+  /** 잠깐 보여 줄 알림. `id`가 바뀌면 같은 문구라도 다시 보인다(반짝임을 다시 튼다). */
+  notice: Notice | null = null;
   /** 저장한 뒤 팔레트를 바꿨는지. */
   private paletteChanged = false;
   private area: ViewArea | null = null;
@@ -157,6 +171,7 @@ export class Editor {
   private readonly renderer = new CanvasRenderer();
   private frameRequested = false;
   private playTimer: ReturnType<typeof setTimeout> | null = null;
+  private noticeTimer: ReturnType<typeof setTimeout> | null = null;
   private benchStarted: number | null = null;
   private bench = false;
   private title = "";
@@ -387,8 +402,48 @@ export class Editor {
     this.setColor(slot, color);
   }
 
+  /** 지금 색을 팔레트에 넣는다. 이미 있거나 꽉 찼으면 넣지 않고 알림으로 알린다. */
   addColorToPalette(): void {
-    this.paletteChanged ||= this.palette.add(this.color(this.editingSlot));
+    const color = this.color(this.editingSlot);
+    const result = this.palette.add(color);
+    switch (result.kind) {
+      case "added":
+        this.paletteChanged = true;
+        this.showNotice(`Added ${toHex(color)} to palette #${result.index}`, {
+          paletteIndex: result.index,
+        });
+        break;
+      case "exists":
+        this.showNotice(
+          `${toHex(color)} is already in the palette (#${result.index})`,
+          { paletteIndex: result.index, warning: true },
+        );
+        break;
+      case "full":
+        this.showNotice(`Palette is full (${MAX_PALETTE_COLORS} colors)`, {
+          warning: true,
+        });
+        break;
+    }
+  }
+
+  /** 상태 막대에 잠깐 알림을 띄운다. 팔레트 칸을 주면 그 칸도 반짝인다. */
+  showNotice(
+    text: string,
+    options: { paletteIndex?: number; warning?: boolean } = {},
+  ): void {
+    if (this.noticeTimer !== null) clearTimeout(this.noticeTimer);
+    this.notice = {
+      id: (this.notice?.id ?? 0) + 1,
+      text,
+      paletteIndex: options.paletteIndex ?? null,
+      warning: options.warning ?? false,
+    };
+    this.noticeTimer = setTimeout(() => {
+      this.notice = null;
+      this.noticeTimer = null;
+      this.notify();
+    }, NOTICE_DURATION_MS);
     this.notify();
   }
 
