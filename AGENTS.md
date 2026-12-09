@@ -39,6 +39,7 @@
 - `src/i18n/` — 화면 문구 사전(`en.ts` 기준, `ko.ts`). 화면에 보이는 글자는 코드에 직접 쓰지 않고 키를 더해 `t()`로 읽는다. 안내문은 두지 않고 툴팁도 이름 정도로 짧게 둔다.
 - `src/ui/` — React 화면. 상태는 `useEditor()`로 읽고 조작은 `Editor` 메서드로 넘긴다. 우클릭은 브라우저 메뉴를 띄우지 않고 tessera 패널(`useContextMenu`)만 쓴다(`docs/keymap.md` 우클릭 패널). 숫자 입력·드롭다운·체크박스·슬라이더·대화상자는 `src/ui/controls/`의 공용 컴포넌트를 쓰고 브라우저 기본 컨트롤(`<select>` 등)을 직접 두지 않는다. 기본 `<select>`는 펼친 목록이 운영체제 모양으로 뜨고, 컨트롤마다 초점·단축키 처리가 달라져서다.
 - `src-tauri/` — 파일 읽기·쓰기와 실행 인자만 맡는다. 픽셀 데이터는 JSON이 아니라 바이트로 주고받는다(`lib.rs`의 `load_image`, `save_png`, `load_sprite`, `save_sprite`). 스프라이트는 JSON 머리말 뒤에 셀 바이트를 붙인 묶음으로 주고받는다(`src-tauri/src/sprite.rs`).
+- `src-tauri/icons/` — 앱 아이콘. 원본은 `source/`의 64·32·16px .aseprite(작은 크기는 줄이지 않고 따로 그렸다)다. 큰 PNG는 64px를 정수 배로 키우고, `icon.ico`에는 16·32는 원본을, 48 이상은 정수 배로 키운 그림을 넣는다. 타이틀바용 `src/assets/app-icon.png`는 32px 원본이다. 아이콘만 바꾸면 `tauri dev`가 exe를 다시 빌드하지 않아 작업 표시줄에 예전 아이콘이 남는다.
 
 ## 작업 주의
 
