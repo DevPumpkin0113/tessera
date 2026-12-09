@@ -1,4 +1,11 @@
-import { colorsEqual, packColor, type Rgba, unpackColor } from "./color";
+import {
+  colorsEqual,
+  packColor,
+  type Rgba,
+  TRANSPARENT,
+  unpackColor,
+} from "./color";
+import { applyInk, type Ink } from "./ink";
 import { type PixelPos, type PixelRect, unionRect } from "./geometry";
 import { type Edit, History } from "./history";
 import { PixelImage } from "./image";
@@ -194,6 +201,24 @@ export class Document {
     }
     this.markDirty({ x: pos.x, y: pos.y, width: 1, height: 1 });
     return true;
+  }
+
+  /**
+   * 잉크로 픽셀을 칠한다. 편집 묶음을 시작할 때의 값 위에 섞으므로, 한 획 안에서 같은 픽셀을
+   * 여러 번 지나가도 반투명 색이 겹겹이 진해지지 않는다. 바뀌었으면 `true`.
+   */
+  inkPixel(pos: PixelPos, color: Rgba, ink: Ink): boolean {
+    const pending = this.pending;
+    if (!pending || !this.contains(pos)) {
+      return false;
+    }
+    const index = pos.y * this.width + pos.x;
+    const change = pending.changes.get(index);
+    const before = change
+      ? unpackColor(change.before)
+      : (pending.image?.at(index) ?? TRANSPARENT);
+    const painted = applyInk(before, color, ink);
+    return painted !== null && this.setPixel(pos, painted);
   }
 
   /** 진행 중인 편집에서 바꾼 픽셀 하나를 편집 전 값으로 되돌린다. Pixel-perfect가 모서리를 지울 때 쓴다. */

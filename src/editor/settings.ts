@@ -7,7 +7,11 @@ import {
   type Brush,
   BRUSH_SHAPES,
   clampBrushSize,
+  type Ink,
+  INK_MODES,
+  MAX_OPACITY,
   MAX_TOLERANCE,
+  SIMPLE_INK,
 } from "../core";
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE, type TextStyle } from "./text";
 
@@ -32,6 +36,10 @@ export interface ToolSettings {
   eraserBrush: Brush;
   /** 연필·지우개 자유 획의 ㄴ자 모서리를 빼서 1픽셀 선을 깔끔하게. 1픽셀 붓에서만 쓰인다. */
   pixelPerfect: boolean;
+  /** 연필·직선·도형·채우기가 색을 섞는 방법과 불투명도. */
+  ink: Ink;
+  /** 스포이트가 색을 읽는 곳과 투명 픽셀 처리. */
+  eyedropper: EyedropperSettings;
   /** 사각형·타원을 채워서 그린다. */
   shapeFilled: boolean;
   /** 채우기가 칠할 영역을 고르는 방법. */
@@ -63,10 +71,18 @@ const DEFAULT_REGION: RegionSettings = {
   sample: "layer",
 };
 
+export interface EyedropperSettings {
+  sample: RegionSample;
+  /** 투명한 픽셀도 집는다(아니면 건너뛴다). */
+  pickTransparent: boolean;
+}
+
 export const DEFAULT_TOOL_SETTINGS: ToolSettings = {
   brush: { size: 1, shape: "circle" },
   eraserBrush: { size: 1, shape: "circle" },
   pixelPerfect: false,
+  ink: SIMPLE_INK,
+  eyedropper: { sample: "merged", pickTransparent: false },
   shapeFilled: false,
   fill: DEFAULT_REGION,
   wand: DEFAULT_REGION,
@@ -147,11 +163,32 @@ const region: Reader<RegionSettings> = (value) => {
     : undefined;
 };
 
+const ink: Reader<Ink> = (value) => {
+  if (!isObject(value)) return undefined;
+  const mode = oneOf(INK_MODES)(value.mode ?? SIMPLE_INK.mode);
+  const opacity = clamped(0, MAX_OPACITY)(value.opacity ?? SIMPLE_INK.opacity);
+  return mode && opacity !== undefined ? { mode, opacity } : undefined;
+};
+
+const eyedropper: Reader<EyedropperSettings> = (value) => {
+  if (!isObject(value)) return undefined;
+  const defaults = DEFAULT_TOOL_SETTINGS.eyedropper;
+  const sample = oneOf(REGION_SAMPLES)(value.sample ?? defaults.sample);
+  const pickTransparent = bool(
+    value.pickTransparent ?? defaults.pickTransparent,
+  );
+  return sample && pickTransparent !== undefined
+    ? { sample, pickTransparent }
+    : undefined;
+};
+
 /** 도구 옵션 항목마다 읽는 방법. 새 옵션은 `ToolSettings`, 기본값, 여기에 함께 더한다. */
 const TOOL_READERS: { [K in keyof ToolSettings]: Reader<ToolSettings[K]> } = {
   brush,
   eraserBrush: brush,
   pixelPerfect: bool,
+  ink,
+  eyedropper,
   shapeFilled: bool,
   fill: region,
   wand: region,

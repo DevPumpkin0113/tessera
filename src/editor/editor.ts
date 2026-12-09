@@ -32,6 +32,7 @@ import {
   Stroke,
   WHITE,
   toHex,
+  TRANSPARENT,
 } from "../core";
 import { type CommandId, COMMANDS, ZOOM_PRESETS } from "./commands";
 import { DEFAULT_BINDINGS, type KeyInput, Keymap } from "./keymap";
@@ -1039,11 +1040,15 @@ export class Editor {
     input: PointerInput,
   ): Drag {
     const brush = this.brushFor(tool);
+    const { ink } = this.settings;
     const from = input.shift ? this.lastPoint : null;
-    const { pixelPerfect } = this.settings;
     const stroke = from
-      ? Stroke.beginLine(this.document, tool, color, from, pos, brush)
-      : Stroke.begin(this.document, tool, color, pos, brush, pixelPerfect);
+      ? Stroke.beginLine(this.document, tool, color, from, pos, { brush, ink })
+      : Stroke.begin(this.document, tool, color, pos, {
+          brush,
+          ink,
+          pixelPerfect: this.settings.pixelPerfect,
+        });
     return { kind: "paint", stroke, button: input.button };
   }
 
@@ -1251,7 +1256,7 @@ export class Editor {
     // 안쪽에 찍어도 결과가 같으므로 점 전체에 찍는다.
     const points = stampPoints(outline, this.settings.brush);
     for (const point of points) {
-      this.document.setPixel(point, color);
+      this.document.inkPixel(point, color, this.settings.ink);
     }
   }
 
@@ -1282,7 +1287,7 @@ export class Editor {
     for (let y = bounds.y; y < bounds.y + bounds.height; y++) {
       for (let x = bounds.x; x < bounds.x + bounds.width; x++) {
         if (region.has(x, y)) {
-          this.document.setPixel({ x, y }, color);
+          this.document.inkPixel({ x, y }, color, this.settings.ink);
         }
       }
     }
@@ -1303,14 +1308,17 @@ export class Editor {
     this.tool = "select";
   }
 
-  /** 화면에 보이는 색을 집는다. 투명한 픽셀은 건너뛴다. */
+  /** 색을 집는다. 설정에 따라 보이는 그림이나 현재 레이어에서 읽고, 투명한 픽셀을 건너뛴다. */
   private pick(pos: PixelPos, slot: ColorSlot): void {
-    const picked = compositePixel(
-      this.document,
-      this.document.activeFrame,
-      pos,
-    );
-    if (picked && picked.a > 0 && !colorsEqual(picked, this.color(slot))) {
+    const document = this.document;
+    if (!document.contains(pos)) return;
+    const { sample, pickTransparent } = this.settings.eyedropper;
+    const picked =
+      sample === "merged"
+        ? compositePixel(document, document.activeFrame, pos)
+        : (document.activeCel()?.get(pos) ?? TRANSPARENT);
+    if (!picked || (picked.a === 0 && !pickTransparent)) return;
+    if (!colorsEqual(picked, this.color(slot))) {
       this.setColor(slot, picked);
     }
   }

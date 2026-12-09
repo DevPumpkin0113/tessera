@@ -44,10 +44,7 @@ describe("Stroke", () => {
       "pencil",
       BLACK,
       { x: 2, y: 2 },
-      {
-        size: 3,
-        shape: "square",
-      },
+      { brush: { size: 3, shape: "square" } },
     );
     stroke.moveTo({ x: 5, y: 2 });
     stroke.finish();
@@ -66,8 +63,7 @@ describe("Stroke", () => {
         "pencil",
         BLACK,
         { x: 0, y: 0 },
-        undefined,
-        pixelPerfect,
+        { pixelPerfect },
       );
       // 계단: 오른쪽, 아래, 오른쪽, 아래 — 마우스 이벤트가 칸마다 온 경우.
       for (const pos of [
@@ -101,13 +97,29 @@ describe("Stroke", () => {
       "pencil",
       BLACK,
       { x: 0, y: 0 },
-      undefined,
-      true,
+      { pixelPerfect: true },
     );
     stroke.moveTo({ x: 1, y: 0 });
     stroke.moveTo({ x: 1, y: 1 });
     stroke.finish();
     expect(document.activeCel()!.get({ x: 1, y: 0 })).toEqual(RED);
+  });
+
+  it("does not build up a translucent ink within one stroke", () => {
+    const document = Document.blank(4, 1);
+    const stroke = Stroke.begin(
+      document,
+      "pencil",
+      BLACK,
+      { x: 0, y: 0 },
+      {
+        ink: { mode: "blend", opacity: 128 },
+      },
+    );
+    stroke.moveTo({ x: 2, y: 0 });
+    stroke.moveTo({ x: 0, y: 0 });
+    stroke.finish();
+    expect(row(document, 0, 0, 2).map((c) => c?.a)).toEqual([128, 128, 128]);
   });
 
   it("clears pixels with the eraser", () => {

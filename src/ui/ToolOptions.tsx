@@ -9,8 +9,18 @@ import {
   IconX,
   IconZoomScan,
 } from "@tabler/icons-react";
-import { MAX_BRUSH_SIZE, MAX_TOLERANCE, MIN_BRUSH_SIZE } from "../core";
-import { type RegionSettings } from "../editor/settings";
+import {
+  INK_MODES,
+  type InkMode,
+  MAX_BRUSH_SIZE,
+  MAX_OPACITY,
+  MAX_TOLERANCE,
+  MIN_BRUSH_SIZE,
+} from "../core";
+import {
+  type EyedropperSettings,
+  type RegionSettings,
+} from "../editor/settings";
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE } from "../editor/text";
 import { isSelectionTool, TOOL_LABELS } from "../editor/tools";
 import { BarButton } from "./BarButton";
@@ -115,11 +125,19 @@ function CurrentToolOptions() {
   }
   switch (tool) {
     case "fill":
-      return <RegionOptions target="fill" />;
+      return (
+        <>
+          <InkOptions />
+          <RegionOptions target="fill" />
+        </>
+      );
+    case "eyedropper":
+      return <EyedropperOptions />;
     case "line":
       return (
         <>
           <BrushOptions />
+          <InkOptions />
           <span className="hint">Shift snaps to 45°.</span>
         </>
       );
@@ -128,6 +146,7 @@ function CurrentToolOptions() {
       return (
         <>
           <BrushOptions />
+          <InkOptions />
           <Check
             label="Filled"
             checked={settings.shapeFilled}
@@ -143,6 +162,7 @@ function CurrentToolOptions() {
       return (
         <>
           <BrushOptions />
+          {tool === "pencil" && <InkOptions />}
           <Check
             label="Pixel-perfect"
             title="Removes L-shaped corners from freehand lines (1px brush only)"
@@ -206,6 +226,96 @@ function BrushOptions() {
         <IconSquareFilled size={13} />
       </BarButton>
       <div className="separator" />
+    </>
+  );
+}
+
+const INK_LABELS: Record<InkMode, string> = {
+  simple: "Simple",
+  blend: "Blend",
+  lockAlpha: "Lock alpha",
+};
+
+const INK_TITLES: Record<InkMode, string> = {
+  simple: "Replace pixels with the color",
+  blend: "Composite the color over existing pixels",
+  lockAlpha:
+    "Change color only where pixels are not transparent, keeping alpha",
+};
+
+/** 잉크 방식과 불투명도. 연필·직선·도형·채우기가 함께 쓴다. */
+function InkOptions() {
+  const editor = useEditor();
+  const ink = editor.settings.ink;
+  const commitOpacity = (input: HTMLInputElement) => {
+    const value = Number(input.value);
+    if (Number.isFinite(value)) {
+      const opacity = Math.min(MAX_OPACITY, Math.max(0, Math.round(value)));
+      editor.updateSettings({ ink: { ...ink, opacity } });
+    }
+    input.value = String(editor.settings.ink.opacity);
+  };
+  return (
+    <>
+      <label className="option-field" title={INK_TITLES[ink.mode]}>
+        Ink
+        <select
+          className="option-input"
+          value={ink.mode}
+          onChange={(event) => {
+            editor.updateSettings({
+              ink: { ...ink, mode: event.target.value as InkMode },
+            });
+            // 선택 상자가 초점을 갖고 있으면 단축키가 먹지 않는다.
+            event.target.blur();
+          }}
+        >
+          {INK_MODES.map((mode) => (
+            <option key={mode} value={mode} title={INK_TITLES[mode]}>
+              {INK_LABELS[mode]}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="option-field" title="Opacity of the color, 0 to 255">
+        Opacity
+        <input
+          key={`opacity:${ink.opacity}`}
+          className="option-input number"
+          type="number"
+          min={0}
+          max={MAX_OPACITY}
+          defaultValue={ink.opacity}
+          onBlur={(event) => commitOpacity(event.currentTarget)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+        />
+      </label>
+      <div className="separator" />
+    </>
+  );
+}
+
+function EyedropperOptions() {
+  const editor = useEditor();
+  const options = editor.settings.eyedropper;
+  const update = (change: Partial<EyedropperSettings>) =>
+    editor.updateSettings({ eyedropper: { ...options, ...change } });
+  return (
+    <>
+      <Check
+        label="All layers"
+        title="Pick the color you see instead of the current layer's pixel"
+        checked={options.sample === "merged"}
+        onChange={(merged) => update({ sample: merged ? "merged" : "layer" })}
+      />
+      <Check
+        label="Pick transparent"
+        title="Transparent pixels set the color to transparent instead of being skipped"
+        checked={options.pickTransparent}
+        onChange={(pickTransparent) => update({ pickTransparent })}
+      />
     </>
   );
 }

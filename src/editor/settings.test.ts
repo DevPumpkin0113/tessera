@@ -34,6 +34,8 @@ describe("settings", () => {
         textStyle: { font: "serif", size: 20 },
         brush: { size: 100, shape: "square" },
         eraserBrush: 3,
+        ink: { mode: "glow" },
+        eyedropper: { pickTransparent: true },
         unknown: 1,
       },
     });
@@ -46,6 +48,11 @@ describe("settings", () => {
       sample: "layer",
     });
     expect(settings.tools.wand.contiguous).toBe(true);
+    expect(settings.tools.ink).toEqual({ mode: "simple", opacity: 255 });
+    expect(settings.tools.eyedropper).toEqual({
+      sample: "merged",
+      pickTransparent: true,
+    });
     expect(settings.tools.textStyle).toEqual({ font: "serif", size: 20 });
     // 범위 밖 크기는 최대값으로 맞춰 읽는다.
     expect(settings.tools.brush).toEqual({ size: 64, shape: "square" });
@@ -53,6 +60,7 @@ describe("settings", () => {
     expect(problems).toEqual([
       "invalid tool setting: wand",
       "invalid tool setting: eraserBrush",
+      "invalid tool setting: ink",
       "unknown tool setting: unknown",
     ]);
   });
