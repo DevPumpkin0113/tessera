@@ -5,6 +5,7 @@ import {
   constrainLine,
   constrainSquare,
   ellipsePoints,
+  linePoints,
   rectanglePoints,
   sameColorRegion,
 } from "./raster";
@@ -46,6 +47,30 @@ describe("shapes", () => {
     const filled = keys(ellipsePoints({ x: 0, y: 0 }, { x: 6, y: 6 }, true));
     expect(filled.has("3,3")).toBe(true);
     expect(filled.has("0,0")).toBe(false);
+  });
+
+  it("snaps lines to 2:1 and 1:2 as well", () => {
+    expect(constrainLine({ x: 0, y: 0 }, { x: 9, y: 5 })).toEqual({
+      x: 10,
+      y: 5,
+    });
+    expect(constrainLine({ x: 0, y: 0 }, { x: -3, y: -7 })).toEqual({
+      x: -4,
+      y: -8,
+    });
+  });
+
+  it("draws exact-ratio lines in even runs from the start", () => {
+    const at = (points: { x: number; y: number }[]) =>
+      points.map(({ x, y }) => `${x},${y}`).join(" ");
+    expect(at(linePoints({ x: 0, y: 0 }, { x: 8, y: 4 }))).toBe(
+      "0,0 1,0 2,1 3,1 4,2 5,2 6,3 7,3 8,4",
+    );
+    expect(at(linePoints({ x: 0, y: 0 }, { x: -2, y: 4 }))).toBe(
+      "0,0 0,1 -1,2 -1,3 -2,4",
+    );
+    // 정수 비율이 아니면 브레젠험 그대로.
+    expect(linePoints({ x: 0, y: 0 }, { x: 5, y: 2 })).toHaveLength(6);
   });
 
   it("constrains lines and squares", () => {

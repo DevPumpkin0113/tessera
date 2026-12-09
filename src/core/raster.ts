@@ -4,16 +4,41 @@ import { line, type PixelPos } from "./geometry";
 import { type PixelImage } from "./image";
 import { Mask } from "./mask";
 
-/** Shift를 누른 직선: 가로·세로·45도 중 가까운 방향으로 맞춘다. */
+/**
+ * 각도 맞춤이 고르는 방향(가로 칸 수, 세로 칸 수). 2:1과 1:2는 쿼터뷰(아이소) 타일의 변이다.
+ * 가로·세로·45도만 쓰면 아이소 선을 그릴 수 없어서 넣었다.
+ */
+const LINE_DIRECTIONS: readonly (readonly [number, number])[] = [
+  [1, 0],
+  [2, 1],
+  [1, 1],
+  [1, 2],
+  [0, 1],
+];
+
+/** 각도를 맞춘 직선: 가로·2:1·45도·1:2·세로 중 가장 가까운 방향으로 끝점을 옮긴다. */
 export function constrainLine(from: PixelPos, to: PixelPos): PixelPos {
   const dx = to.x - from.x;
   const dy = to.y - from.y;
-  if (Math.abs(dx) > 2 * Math.abs(dy)) return { x: to.x, y: from.y };
-  if (Math.abs(dy) > 2 * Math.abs(dx)) return { x: from.x, y: to.y };
-  const length = Math.max(Math.abs(dx), Math.abs(dy));
+  const angle = Math.atan2(Math.abs(dy), Math.abs(dx));
+  let best = LINE_DIRECTIONS[0]!;
+  for (const direction of LINE_DIRECTIONS) {
+    const difference = Math.abs(Math.atan2(direction[1], direction[0]) - angle);
+    if (difference < Math.abs(Math.atan2(best[1], best[0]) - angle)) {
+      best = direction;
+    }
+  }
+  const [stepX, stepY] = best;
+  // 방향 한 칸을 몇 번 갈지. 마우스가 간 거리를 가로·세로 중 먼 쪽으로 잰다.
+  const count = Math.round(
+    Math.max(
+      stepX ? Math.abs(dx) / stepX : 0,
+      stepY ? Math.abs(dy) / stepY : 0,
+    ),
+  );
   return {
-    x: from.x + Math.sign(dx) * length,
-    y: from.y + Math.sign(dy) * length,
+    x: from.x + (Math.sign(dx) || 1) * stepX * count,
+    y: from.y + (Math.sign(dy) || 1) * stepY * count,
   };
 }
 
@@ -28,8 +53,31 @@ export function constrainSquare(from: PixelPos, to: PixelPos): PixelPos {
   };
 }
 
+/**
+ * 직선 도구와 Shift 직선이 찍는 점. 2:1·3:1처럼 정수 비율이면 시작점부터 같은 길이 토막으로 고르게 찍는다.
+ * 브레젠험은 2:1에서 양 끝이 1픽셀 토막이 되어(1-2-2-…-1) 아이소 타일 변이 맞물리지 않는다.
+ */
 export function linePoints(from: PixelPos, to: PixelPos): PixelPos[] {
-  return line(from, to);
+  const dx = Math.abs(to.x - from.x);
+  const dy = Math.abs(to.y - from.y);
+  const long = Math.max(dx, dy);
+  const short = Math.min(dx, dy);
+  if (short === 0 || long % short !== 0 || long === short) {
+    return line(from, to);
+  }
+  const run = long / short;
+  const signX = Math.sign(to.x - from.x);
+  const signY = Math.sign(to.y - from.y);
+  const points: PixelPos[] = [];
+  for (let i = 0; i <= long; i++) {
+    const across = Math.floor(i / run);
+    points.push(
+      dx > dy
+        ? { x: from.x + signX * i, y: from.y + signY * across }
+        : { x: from.x + signX * across, y: from.y + signY * i },
+    );
+  }
+  return points;
 }
 
 /** 두 모서리 픽셀(포함)로 정한 사각형. */

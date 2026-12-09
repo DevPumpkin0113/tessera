@@ -24,7 +24,6 @@ import {
   normalizeAngle,
   type FloatingPixels,
   isValidSize,
-  line,
   linePoints,
   Mask,
   placeMask,
@@ -499,7 +498,10 @@ export class Editor {
     const brush = this.brushFor(tool);
     const from = this.lastPoint;
     if (this.joiningLine && !this.drag && from) {
-      const points = stampPoints(line(from, this.lineEnd(from, hover)), brush);
+      const points = stampPoints(
+        linePoints(from, this.lineEnd(from, hover)),
+        brush,
+      );
       const { mask, origin } = pointsMask(points);
       return { kind: "mask", mask, dx: origin.x, dy: origin.y };
     }
@@ -1343,7 +1345,7 @@ export class Editor {
     );
   }
 
-  /** 마지막 점에서 `pos`까지 이을 직선의 끝. Ctrl을 함께 누르면 가로·세로·45도로 맞춘다. */
+  /** 마지막 점에서 `pos`까지 이을 직선의 끝. Ctrl을 함께 누르면 가로·2:1·45도·1:2·세로로 맞춘다. */
   private lineEnd(from: PixelPos, pos: PixelPos): PixelPos {
     return this.ctrlHeld ? constrainLine(from, pos) : pos;
   }

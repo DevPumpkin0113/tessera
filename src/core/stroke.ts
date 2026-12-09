@@ -3,6 +3,7 @@ import { type Rgba, TRANSPARENT } from "./color";
 import { type Document } from "./document";
 import { type Ink, SIMPLE_INK } from "./ink";
 import { line, type PixelPos, samePos } from "./geometry";
+import { linePoints } from "./raster";
 
 export type PaintTool = "pencil" | "eraser";
 
@@ -67,7 +68,7 @@ export class Stroke {
   ): Stroke {
     document.beginEdit();
     const stroke = new Stroke(document, tool, color, options, to);
-    for (const point of stampPoints(line(from, to), stroke.brush)) {
+    for (const point of stampPoints(linePoints(from, to), stroke.brush)) {
       stroke.paint(point);
     }
     return stroke;
