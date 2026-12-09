@@ -1,6 +1,7 @@
 mod aseprite;
 mod dev_build;
 mod file;
+pub mod io_tool;
 mod options;
 mod sprite;
 

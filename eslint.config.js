@@ -27,4 +27,8 @@ export default tseslint.config(
       ],
     },
   },
+  {
+    files: ["src/cli/**/*.ts"],
+    languageOptions: { globals: globals.node },
+  },
 );

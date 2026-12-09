@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "jsx": "preserve",
+    "types": ["node"]
+  },
+  "include": ["src/cli", "src/core", "src/editor/palette.ts"],
+  "exclude": ["src/**/*.test.ts"]
+}

@@ -1,0 +1,517 @@
+/**
+ * 편집 명령 집합. 에이전트용 CLI(`src/cli/`)가 JSON으로 받아 실행한다.
+ * 나중에 MCP나 화면 안 스크립트도 같은 명령을 쓰게 하려고 화면·플랫폼과 무관하게 core에 둔다.
+ *
+ * - 좌표는 캔버스 픽셀, 레이어·프레임 번호는 0부터다. 레이어는 아래가 0이고 이름으로도 가리킬 수 있다.
+ * - 그리기 명령은 `layer`·`frame`을 주면 그 칸으로 옮겨 그리고, 이후 명령의 기본 칸도 그곳이 된다.
+ * - 색은 `"#rrggbb"`, `"#rrggbbaa"`, `"transparent"`, 또는 팔레트 번호(정수).
+ * - 명령 하나가 실행 취소 한 단계다.
+ */
+
+import { parseHex, type Rgba } from "./color";
+import { clampDuration, type Document } from "./document";
+import { type PixelPos } from "./geometry";
+import { PixelImage } from "./image";
+import {
+  ellipsePoints,
+  linePoints,
+  rectanglePoints,
+  sameColorRegion,
+} from "./raster";
+
+/** 팔레트에 둘 수 있는 최대 색 수. 화면 팔레트(`MAX_PALETTE_COLORS`)와 같다. */
+const MAX_PALETTE = 256;
+/** `grid` 명령에서 범례에 없으면 건너뛰는 글자. */
+const GRID_SKIP_CHARS = new Set([".", " "]);
+const TRANSPARENT: Rgba = { r: 0, g: 0, b: 0, a: 0 };
+
+/** 명령이 다루는 대상: 문서와 팔레트. */
+export interface Workspace {
+  document: Document;
+  palette: Rgba[];
+}
+
+export type ColorSpec = string | number;
+export type LayerRef = number | string;
+type Point = readonly [number, number];
+
+interface Target {
+  layer?: LayerRef;
+  frame?: number;
+}
+
+export type Op =
+  | ({ op: "select" } & Target)
+  | ({ op: "pixels"; points: Point[]; color: ColorSpec } & Target)
+  | ({ op: "line"; from: Point; to: Point; color: ColorSpec } & Target)
+  | ({
+      op: "rect" | "ellipse";
+      from: Point;
+      to: Point;
+      color: ColorSpec;
+      filled?: boolean;
+    } & Target)
+  | ({
+      op: "fill";
+      at: Point;
+      color: ColorSpec;
+      contiguous?: boolean;
+    } & Target)
+  | ({
+      op: "grid";
+      at?: Point;
+      rows: string[];
+      legend: Record<string, ColorSpec>;
+    } & Target)
+  | ({ op: "clear" } & Target)
+  | ({ op: "shift"; dx: number; dy: number; wrap?: boolean } & Target)
+  | ({ op: "copyCel"; from: Target } & Target)
+  | { op: "addLayer"; name?: string }
+  | { op: "duplicateLayer"; layer?: LayerRef; name?: string }
+  | { op: "deleteLayer"; layer?: LayerRef }
+  | { op: "moveLayer"; layer?: LayerRef; by: number }
+  | { op: "renameLayer"; layer?: LayerRef; name: string }
+  | { op: "setLayerVisible"; layer?: LayerRef; visible: boolean }
+  | { op: "addFrame"; copy?: boolean; duration?: number; frame?: number }
+  | { op: "deleteFrame"; frame?: number }
+  | { op: "setDuration"; frame?: number | "all"; duration: number }
+  | { op: "setPalette"; colors: ColorSpec[] }
+  | { op: "addColors"; colors: ColorSpec[] };
+
+export type OpName = Op["op"];
+
+/** 실패한 명령의 번호와 이유. */
+export class OpError extends Error {
+  constructor(
+    readonly index: number,
+    message: string,
+  ) {
+    super(`op ${index}: ${message}`);
+  }
+}
+
+/**
+ * 명령을 차례로 실행한다. 하나라도 틀리면 `OpError`를 던진다.
+ * 그 전까지 실행한 명령은 문서에 남으므로, 다 되거나 아무것도 안 되게 하려면 호출하는 쪽이 저장하지 않으면 된다.
+ */
+export function applyOps(workspace: Workspace, ops: readonly unknown[]): void {
+  ops.forEach((raw, index) => {
+    try {
+      applyOp(workspace, parseOp(raw));
+    } catch (error) {
+      if (error instanceof OpError) throw error;
+      throw new OpError(
+        index,
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  });
+}
+
+/** 명령 이름 목록. 도움말과 검증에 쓴다. */
+export const OP_NAMES: readonly OpName[] = [
+  "select",
+  "pixels",
+  "line",
+  "rect",
+  "ellipse",
+  "fill",
+  "grid",
+  "clear",
+  "shift",
+  "copyCel",
+  "addLayer",
+  "duplicateLayer",
+  "deleteLayer",
+  "moveLayer",
+  "renameLayer",
+  "setLayerVisible",
+  "addFrame",
+  "deleteFrame",
+  "setDuration",
+  "setPalette",
+  "addColors",
+];
+
+// ---- 입력 검사 ----
+
+function parseOp(raw: unknown): Op {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    throw new Error("each op must be an object");
+  }
+  const name = (raw as { op?: unknown }).op;
+  if (typeof name !== "string" || !OP_NAMES.includes(name as OpName)) {
+    throw new Error(
+      `unknown op ${JSON.stringify(name)}; expected one of ${OP_NAMES.join(", ")}`,
+    );
+  }
+  // 필드 형식은 쓰는 곳에서 하나씩 확인한다.
+  return raw as Op;
+}
+
+function point(value: unknown, field: string): PixelPos {
+  if (
+    !Array.isArray(value) ||
+    value.length !== 2 ||
+    !value.every((v) => Number.isInteger(v))
+  ) {
+    throw new Error(`${field} must be [x, y] with integers`);
+  }
+  return { x: value[0], y: value[1] };
+}
+
+function integer(value: unknown, field: string): number {
+  if (!Number.isInteger(value)) {
+    throw new Error(`${field} must be an integer`);
+  }
+  return value as number;
+}
+
+function text(value: unknown, field: string): string {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new Error(`${field} must be a non-empty string`);
+  }
+  return value;
+}
+
+function bool(value: unknown, field: string, fallback: boolean): boolean {
+  if (value === undefined) return fallback;
+  if (typeof value !== "boolean") {
+    throw new Error(`${field} must be true or false`);
+  }
+  return value;
+}
+
+/** 색 지정을 색으로 바꾼다. */
+export function resolveColor(spec: unknown, palette: readonly Rgba[]): Rgba {
+  if (typeof spec === "number") {
+    const color = Number.isInteger(spec) ? palette[spec] : undefined;
+    if (!color) {
+      throw new Error(
+        `palette index ${spec} is out of range (0..${palette.length - 1})`,
+      );
+    }
+    return color;
+  }
+  if (typeof spec === "string") {
+    if (spec.toLowerCase() === "transparent") return TRANSPARENT;
+    const color = parseHex(spec);
+    if (color) return color;
+  }
+  throw new Error(
+    `bad color ${JSON.stringify(spec)}; use "#rrggbb", "#rrggbbaa", "transparent" or a palette index`,
+  );
+}
+
+function layerIndex(document: Document, ref: unknown): number {
+  if (typeof ref === "string") {
+    const index = document.layers.findIndex((layer) => layer.name === ref);
+    if (index < 0) throw new Error(`no layer named ${JSON.stringify(ref)}`);
+    return index;
+  }
+  const index = integer(ref, "layer");
+  if (index < 0 || index >= document.layers.length) {
+    throw new Error(
+      `layer ${index} is out of range (0..${document.layers.length - 1})`,
+    );
+  }
+  return index;
+}
+
+function frameIndex(document: Document, ref: unknown): number {
+  const index = integer(ref, "frame");
+  if (index < 0 || index >= document.frames.length) {
+    throw new Error(
+      `frame ${index} is out of range (0..${document.frames.length - 1})`,
+    );
+  }
+  return index;
+}
+
+/** `layer`·`frame`이 있으면 그 칸을 지금 칸으로 고른다. */
+function selectTarget(document: Document, target: Target): void {
+  if (target.layer !== undefined) {
+    document.selectLayer(layerIndex(document, target.layer));
+  }
+  if (target.frame !== undefined) {
+    document.selectFrame(frameIndex(document, target.frame));
+  }
+}
+
+// ---- 실행 ----
+
+function applyOp(workspace: Workspace, op: Op): void {
+  const { document, palette } = workspace;
+  const color = (spec: unknown) => resolveColor(spec, palette);
+  switch (op.op) {
+    case "select":
+      selectTarget(document, op);
+      return;
+    case "pixels": {
+      selectTarget(document, op);
+      if (!Array.isArray(op.points)) throw new Error("points must be a list");
+      const points = op.points.map((p, i) => point(p, `points[${i}]`));
+      paint(document, points, color(op.color));
+      return;
+    }
+    case "line":
+      selectTarget(document, op);
+      paint(
+        document,
+        linePoints(point(op.from, "from"), point(op.to, "to")),
+        color(op.color),
+      );
+      return;
+    case "rect":
+    case "ellipse": {
+      selectTarget(document, op);
+      const shape = op.op === "rect" ? rectanglePoints : ellipsePoints;
+      const filled = bool(op.filled, "filled", false);
+      paint(
+        document,
+        shape(point(op.from, "from"), point(op.to, "to"), filled),
+        color(op.color),
+      );
+      return;
+    }
+    case "fill": {
+      selectTarget(document, op);
+      const at = point(op.at, "at");
+      if (!document.contains(at)) throw new Error("at is outside the canvas");
+      const region = sameColorRegion(
+        document.activeCel(),
+        document.width,
+        document.height,
+        at,
+        bool(op.contiguous, "contiguous", true),
+      );
+      paint(document, maskPoints(region), color(op.color));
+      return;
+    }
+    case "grid":
+      selectTarget(document, op);
+      drawGrid(workspace, op);
+      return;
+    case "clear":
+      selectTarget(document, op);
+      paint(document, celPoints(document), TRANSPARENT);
+      return;
+    case "shift":
+      selectTarget(document, op);
+      shiftCel(
+        document,
+        integer(op.dx, "dx"),
+        integer(op.dy, "dy"),
+        bool(op.wrap, "wrap", false),
+      );
+      return;
+    case "copyCel": {
+      if (typeof op.from !== "object" || op.from === null) {
+        throw new Error("from must be { layer, frame }");
+      }
+      const fromLayer = layerIndex(
+        document,
+        op.from.layer ?? document.activeLayer,
+      );
+      const fromFrame = frameIndex(
+        document,
+        op.from.frame ?? document.activeFrame,
+      );
+      const source = document.cel(fromLayer, fromFrame)?.clone() ?? null;
+      selectTarget(document, op);
+      copyInto(document, source);
+      return;
+    }
+    case "addLayer":
+      document.addLayer();
+      if (op.name !== undefined) {
+        document.renameLayer(document.activeLayer, text(op.name, "name"));
+      }
+      return;
+    case "duplicateLayer":
+      selectTarget(document, { layer: op.layer });
+      document.duplicateLayer();
+      if (op.name !== undefined) {
+        document.renameLayer(document.activeLayer, text(op.name, "name"));
+      }
+      return;
+    case "deleteLayer":
+      selectTarget(document, { layer: op.layer });
+      if (!document.deleteLayer()) {
+        throw new Error("cannot delete the only layer");
+      }
+      return;
+    case "moveLayer":
+      selectTarget(document, { layer: op.layer });
+      moveLayer(document, integer(op.by, "by"));
+      return;
+    case "renameLayer":
+      selectTarget(document, { layer: op.layer });
+      document.renameLayer(document.activeLayer, text(op.name, "name"));
+      return;
+    case "setLayerVisible":
+      selectTarget(document, { layer: op.layer });
+      document.setLayerVisible(
+        document.activeLayer,
+        bool(op.visible, "visible", true),
+      );
+      return;
+    case "addFrame":
+      selectTarget(document, { frame: op.frame });
+      if (bool(op.copy, "copy", false)) document.duplicateFrame();
+      else document.addFrame();
+      if (op.duration !== undefined) {
+        document.setFrameDuration(
+          document.activeFrame,
+          integer(op.duration, "duration"),
+        );
+      }
+      return;
+    case "deleteFrame":
+      selectTarget(document, { frame: op.frame });
+      if (!document.deleteFrame()) {
+        throw new Error("cannot delete the only frame");
+      }
+      return;
+    case "setDuration": {
+      const duration = clampDuration(integer(op.duration, "duration"));
+      const frames =
+        op.frame === "all"
+          ? document.frames.map((_, i) => i)
+          : [frameIndex(document, op.frame ?? document.activeFrame)];
+      for (const frame of frames) document.setFrameDuration(frame, duration);
+      return;
+    }
+    case "setPalette":
+    case "addColors": {
+      if (!Array.isArray(op.colors)) throw new Error("colors must be a list");
+      const colors = op.colors.map((spec) => color(spec));
+      const next =
+        op.op === "setPalette" ? colors : [...workspace.palette, ...colors];
+      if (next.length > MAX_PALETTE) {
+        throw new Error(`a palette holds at most ${MAX_PALETTE} colors`);
+      }
+      workspace.palette = next;
+      return;
+    }
+  }
+}
+
+/** 점들을 한 실행 취소 단계로 칠한다. 캔버스 밖 점은 건너뛴다. */
+function paint(document: Document, points: Iterable<PixelPos>, color: Rgba) {
+  document.beginEdit();
+  for (const pos of points) {
+    if (document.contains(pos)) document.setPixel(pos, color, false);
+  }
+  document.endEdit();
+}
+
+function maskPoints(mask: {
+  bounds(): { x: number; y: number; width: number; height: number } | null;
+  has(x: number, y: number): boolean;
+}): PixelPos[] {
+  const bounds = mask.bounds();
+  const points: PixelPos[] = [];
+  if (!bounds) return points;
+  for (let y = bounds.y; y < bounds.y + bounds.height; y++) {
+    for (let x = bounds.x; x < bounds.x + bounds.width; x++) {
+      if (mask.has(x, y)) points.push({ x, y });
+    }
+  }
+  return points;
+}
+
+/** 지금 셀에서 투명하지 않은 픽셀 위치. */
+function celPoints(document: Document): PixelPos[] {
+  const cel = document.activeCel();
+  const points: PixelPos[] = [];
+  if (!cel) return points;
+  for (let i = 0; i < cel.width * cel.height; i++) {
+    if (cel.at(i).a !== 0) points.push(cel.positionOf(i));
+  }
+  return points;
+}
+
+/** 글자 격자로 그린다. 범례에 없는 `.`과 공백은 건너뛰고, 그 밖의 모르는 글자는 오류다. */
+function drawGrid(workspace: Workspace, op: Extract<Op, { op: "grid" }>): void {
+  const origin = op.at === undefined ? { x: 0, y: 0 } : point(op.at, "at");
+  if (!Array.isArray(op.rows) || !op.rows.every((r) => typeof r === "string")) {
+    throw new Error("rows must be a list of strings");
+  }
+  if (typeof op.legend !== "object" || op.legend === null) {
+    throw new Error("legend must map characters to colors");
+  }
+  const legend = new Map<string, Rgba>();
+  for (const [char, spec] of Object.entries(op.legend)) {
+    if ([...char].length !== 1) {
+      throw new Error(
+        `legend key ${JSON.stringify(char)} must be one character`,
+      );
+    }
+    legend.set(char, resolveColor(spec, workspace.palette));
+  }
+  const pixels: [PixelPos, Rgba][] = [];
+  op.rows.forEach((row, dy) => {
+    [...row].forEach((char, dx) => {
+      const color = legend.get(char);
+      if (color) {
+        pixels.push([{ x: origin.x + dx, y: origin.y + dy }, color]);
+      } else if (!GRID_SKIP_CHARS.has(char)) {
+        throw new Error(
+          `row ${dy} uses ${JSON.stringify(char)}, which is not in the legend`,
+        );
+      }
+    });
+  });
+  const { document } = workspace;
+  document.beginEdit();
+  for (const [pos, color] of pixels) {
+    if (document.contains(pos)) document.setPixel(pos, color, false);
+  }
+  document.endEdit();
+}
+
+/** 지금 셀 그림을 옮긴다. `wrap`이면 밀려난 부분이 반대편으로 돌아온다. */
+function shiftCel(document: Document, dx: number, dy: number, wrap: boolean) {
+  const source = document.activeCel()?.clone();
+  if (!source) return;
+  const { width, height } = document;
+  const shifted = new PixelImage(width, height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let tx = x + dx;
+      let ty = y + dy;
+      if (wrap) {
+        tx = ((tx % width) + width) % width;
+        ty = ((ty % height) + height) % height;
+      } else if (tx < 0 || ty < 0 || tx >= width || ty >= height) {
+        continue;
+      }
+      shifted.setAt(ty * width + tx, source.at(y * width + x));
+    }
+  }
+  copyInto(document, shifted);
+}
+
+/** 지금 셀을 `image`로 통째로 바꾼다(`null`이면 비운다). */
+function copyInto(document: Document, image: PixelImage | null): void {
+  const points: PixelPos[] = [];
+  for (let y = 0; y < document.height; y++) {
+    for (let x = 0; x < document.width; x++) points.push({ x, y });
+  }
+  document.beginEdit();
+  for (const pos of points) {
+    const color = image?.get(pos) ?? TRANSPARENT;
+    document.setPixel(pos, color, false);
+  }
+  document.endEdit();
+}
+
+function moveLayer(document: Document, by: number): void {
+  const step = Math.sign(by);
+  for (let i = 0; i < Math.abs(by); i++) {
+    if (!document.moveLayer(step)) {
+      throw new Error("the layer cannot move that far");
+    }
+  }
+}

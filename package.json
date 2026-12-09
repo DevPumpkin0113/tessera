@@ -8,7 +8,7 @@
     "dev:desktop": "tauri dev",
     "build": "tsc --noEmit && vite build",
     "build:desktop": "tauri build",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.cli.json",
     "lint": "eslint . --max-warnings 0",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -18,7 +18,8 @@
     "lint:rust": "cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings",
     "format:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml",
     "check": "npm run typecheck && npm run lint && npm run test && npm run format:check && npm run lint:rust && npm run test:rust",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "tessera": "tsx src/cli/main.ts"
   },
   "dependencies": {
     "@tabler/icons-react": "3.56.0",
@@ -39,6 +40,7 @@
     "eslint-plugin-react-refresh": "0.5.7",
     "globals": "17.14.0",
     "prettier": "3.9.10",
+    "tsx": "4.23.15",
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.1",
     "vite": "8.3.6",

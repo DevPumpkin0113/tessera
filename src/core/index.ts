@@ -6,6 +6,8 @@ export * from "./geometry";
 export { type Edit, MAX_EDITS } from "./history";
 export * from "./image";
 export * from "./mask";
+export * from "./ops";
+export * from "./package";
 export * from "./raster";
 export * from "./sprite";
 export * from "./stroke";
