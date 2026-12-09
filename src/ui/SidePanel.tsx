@@ -15,7 +15,8 @@ import { type ColorSlot, MouseButton } from "../editor/editor";
 import { BarButton } from "./BarButton";
 import { ColorEditor } from "./ColorPicker";
 import { cssColor } from "./css";
-import { commandTitle } from "./menus";
+import { useContextMenu } from "./useContextMenu";
+import { commandTitle, layerContextMenu } from "./menus";
 import { useEditor } from "./useEditor";
 
 /** 오른쪽 패널. 위는 색과 팔레트, 아래는 레이어. */
@@ -118,7 +119,6 @@ function PaletteSection() {
                 if (event.button === MouseButton.Right)
                   editor.pickPaletteColor(index, "background");
               }}
-              onContextMenu={(event) => event.preventDefault()}
             >
               <span style={{ background: cssColor(color) }} />
             </div>
@@ -201,15 +201,24 @@ function LayerRow({
   active: boolean;
 }) {
   const editor = useEditor();
+  const openContextMenu = useContextMenu();
   const [editing, setEditing] = useState(false);
   const cancelled = useRef(false);
+  const startRename = () => {
+    cancelled.current = false;
+    setEditing(true);
+  };
   return (
     <div
       className={`layer-row ${active ? "active" : ""} ${visible ? "" : "hidden-layer"}`}
+      // 어느 버튼으로 누르든 그 레이어를 고른다. 우클릭 패널의 명령은 고른 레이어에 쓰인다.
       onPointerDown={() => editor.selectLayer(index)}
-      onDoubleClick={() => {
-        cancelled.current = false;
-        setEditing(true);
+      onDoubleClick={startRename}
+      onContextMenu={(event) => {
+        if (editing) return;
+        openContextMenu(event, (current) =>
+          layerContextMenu(current, startRename),
+        );
       }}
     >
       <button

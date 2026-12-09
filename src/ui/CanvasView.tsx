@@ -85,7 +85,6 @@ export function CanvasView() {
       }
       onPointerUp={(event) => editor.pointerUp(event.button)}
       onPointerLeave={() => editor.pointerLeave()}
-      onContextMenu={(event) => event.preventDefault()}
     />
   );
 }

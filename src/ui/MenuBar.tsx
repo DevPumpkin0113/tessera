@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { IconCheck } from "@tabler/icons-react";
-import { buildMenus, type Menu } from "./menus";
+import { buildMenus } from "./menus";
+import { MenuList } from "./MenuList";
 import { useEditor } from "./useEditor";
 
 /** 타이틀바 안의 메뉴. 하나를 연 뒤에는 다른 메뉴 위로 마우스를 옮기면 그 메뉴가 열린다. */
@@ -46,41 +46,13 @@ export function MenuBar() {
             {menu.label}
           </button>
           {openIndex === index && (
-            <MenuList menu={menu} onDone={() => setOpenIndex(null)} />
+            <MenuList
+              entries={menu.entries}
+              onDone={() => setOpenIndex(null)}
+            />
           )}
         </div>
       ))}
-    </div>
-  );
-}
-
-function MenuList({ menu, onDone }: { menu: Menu; onDone: () => void }) {
-  const editor = useEditor();
-  return (
-    <div className="menu-list" role="menu">
-      {menu.entries.map((entry, index) =>
-        entry === "separator" ? (
-          <div key={index} className="menu-separator" />
-        ) : (
-          <button
-            key={entry.id}
-            type="button"
-            role="menuitem"
-            className={`menu-item ${entry.dimmed ? "dimmed" : ""}`}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              onDone();
-              editor.run(entry.id);
-            }}
-          >
-            <span className="menu-check">
-              {entry.checked && <IconCheck size={14} />}
-            </span>
-            <span className="menu-label">{entry.label}</span>
-            <span className="menu-shortcut">{entry.shortcut}</span>
-          </button>
-        ),
-      )}
     </div>
   );
 }

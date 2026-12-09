@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { type Editor } from "../editor/editor";
 import { onCloseRequested } from "../editor/platform";
 import { CanvasView } from "./CanvasView";
+import { ContextMenuHost } from "./ContextMenu";
 import { FrameStrip } from "./FrameStrip";
 import { NewSpriteDialog } from "./NewSpriteDialog";
 import { SidePanel } from "./SidePanel";
@@ -14,7 +15,9 @@ import { EditorContext, useEditor } from "./useEditor";
 export function App({ editor }: { editor: Editor }) {
   return (
     <EditorContext.Provider value={editor}>
-      <EditorShell />
+      <ContextMenuHost>
+        <EditorShell />
+      </ContextMenuHost>
     </EditorContext.Provider>
   );
 }

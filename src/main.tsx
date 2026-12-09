@@ -16,6 +16,13 @@ const DEFAULT_OPTIONS: StartupOptions = {
   noise: false,
 };
 
+// 브라우저 기본 우클릭 메뉴(뒤로·새로고침·검사 등)는 어디서도 띄우지 않는다.
+// 앞쪽 단계(capture)에서 막아, 요소가 막는 것을 잊어도 새지 않게 한다.
+// 패널이 필요한 자리는 `ui/ContextMenu.tsx`의 `useContextMenu`로 따로 연다.
+window.addEventListener("contextmenu", (event) => event.preventDefault(), {
+  capture: true,
+});
+
 async function start() {
   let options = DEFAULT_OPTIONS;
   try {

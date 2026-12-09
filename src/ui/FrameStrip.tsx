@@ -16,7 +16,8 @@ import {
   MIN_FRAME_DURATION,
 } from "../core";
 import { BarButton } from "./BarButton";
-import { commandTitle } from "./menus";
+import { useContextMenu } from "./useContextMenu";
+import { commandTitle, frameContextMenu } from "./menus";
 import { useEditor } from "./useEditor";
 
 /** 프레임 썸네일 한 칸의 CSS 픽셀 크기. */
@@ -28,6 +29,7 @@ const THUMB_SIZE = 40;
  */
 export function FrameStrip() {
   const editor = useEditor();
+  const openContextMenu = useContextMenu();
   const { document } = editor;
   if (document.frames.length === 1) {
     return (
@@ -120,6 +122,11 @@ export function FrameStrip() {
             title={`Frame ${index + 1}`}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => editor.selectFrame(index)}
+            onContextMenu={(event) => {
+              // 우클릭한 프레임을 골라 두면 패널의 명령이 그 프레임에 쓰인다.
+              editor.selectFrame(index);
+              openContextMenu(event, frameContextMenu);
+            }}
           >
             <Thumbnail
               document={document}
