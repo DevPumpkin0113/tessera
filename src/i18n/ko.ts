@@ -149,7 +149,6 @@ export const ko: Messages = {
   "newSprite.title": "새 스프라이트",
   "newSprite.width": "너비",
   "newSprite.height": "높이",
-  "newSprite.sizeError": "너비와 높이는 1~{max}이어야 합니다.",
   "newSprite.create": "만들기",
   "newSprite.cancel": "취소",
 

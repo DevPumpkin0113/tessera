@@ -147,7 +147,6 @@ export const en = {
   "newSprite.title": "New Sprite",
   "newSprite.width": "Width",
   "newSprite.height": "Height",
-  "newSprite.sizeError": "Width and height must be 1 to {max}.",
   "newSprite.create": "Create",
   "newSprite.cancel": "Cancel",
 

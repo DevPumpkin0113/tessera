@@ -848,23 +848,9 @@ input {
   color: var(--text-dim);
 }
 
-.field input[type="text"],
-.field input[inputmode] {
+.field .option-input {
   flex: 1;
   min-width: 0;
-  padding: 4px 6px;
-  background: var(--background);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  user-select: text;
-}
-
-.field input:focus {
-  outline: 1px solid var(--accent);
-}
-
-.field input.invalid {
-  border-color: var(--error);
 }
 
 .alpha-value {
@@ -952,10 +938,6 @@ input {
 
 .settings-dialog .field > span:first-child {
   width: 72px;
-}
-
-.field .dropdown {
-  flex: 1;
 }
 
 .settings-dialog h3 {

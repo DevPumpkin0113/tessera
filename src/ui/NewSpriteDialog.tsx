@@ -1,33 +1,20 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { MAX_IMAGE_SIDE } from "../core";
 import { t } from "../i18n";
 import { Dialog } from "./controls/Dialog";
+import { NumberField } from "./controls/NumberField";
 import { useEditor } from "./useEditor";
 
-/** Aseprite의 New Sprite처럼 너비·높이를 묻는다. */
+/** Aseprite의 New Sprite처럼 너비·높이를 묻는다. 칸이 1~`MAX_IMAGE_SIDE`로 맞춰 준다. */
 export function NewSpriteDialog() {
   const editor = useEditor();
-  const [width, setWidth] = useState(String(editor.document.width));
-  const [height, setHeight] = useState(String(editor.document.height));
-  const [error, setError] = useState<string | null>(null);
-  const widthRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    widthRef.current?.select();
-  }, []);
-
-  const submit = async () => {
-    const ok = await editor.createSprite(parseSide(width), parseSide(height));
-    if (!ok) {
-      setError(t("newSprite.sizeError", { max: MAX_IMAGE_SIDE }));
-    }
-  };
-
+  const [width, setWidth] = useState(editor.document.width);
+  const [height, setHeight] = useState(editor.document.height);
   return (
     <Dialog
       title={t("newSprite.title")}
       onClose={() => editor.closeNewSprite()}
-      onSubmit={() => void submit()}
+      onSubmit={() => void editor.createSprite(width, height)}
       footer={
         <>
           <button type="button" onClick={() => editor.closeNewSprite()}>
@@ -41,29 +28,23 @@ export function NewSpriteDialog() {
     >
       <label className="field">
         <span>{t("newSprite.width")}</span>
-        <input
-          ref={widthRef}
-          inputMode="numeric"
-          autoComplete="off"
+        <NumberField
+          autoFocus
           value={width}
-          onChange={(event) => setWidth(event.target.value)}
+          min={1}
+          max={MAX_IMAGE_SIDE}
+          onCommit={setWidth}
         />
       </label>
       <label className="field">
         <span>{t("newSprite.height")}</span>
-        <input
-          inputMode="numeric"
-          autoComplete="off"
+        <NumberField
           value={height}
-          onChange={(event) => setHeight(event.target.value)}
+          min={1}
+          max={MAX_IMAGE_SIDE}
+          onCommit={setHeight}
         />
       </label>
-      {error && <p className="error">{error}</p>}
     </Dialog>
   );
-}
-
-/** 정수가 아니면 `NaN`이 되어 크기 확인에서 걸린다. */
-function parseSide(text: string): number {
-  return /^\s*\d+\s*$/.test(text) ? Number(text) : Number.NaN;
 }
