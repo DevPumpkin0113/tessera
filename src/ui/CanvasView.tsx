@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { MouseButton } from "../editor/editor";
 import { useEditor } from "./useEditor";
 
-/** 캔버스 영역. 크기를 장치 픽셀에 맞추고 마우스 입력을 편집기로 넘긴다. */
+/** 캔버스 영역. 크기를 장치 픽셀에 맞추고 마우스·펜·손가락 입력을 편집기로 넘긴다. */
 export function CanvasView() {
   const editor = useEditor();
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -57,6 +57,11 @@ export function CanvasView() {
         const canvas = event.currentTarget;
         // 창 밖에서 버튼을 떼도 pointerup을 받는다.
         canvas.setPointerCapture(event.pointerId);
+        // 손가락은 그리지 않고 화면 이동·확대만 한다.
+        if (event.pointerType === "touch") {
+          editor.touchDown(event.pointerId, pointOf(canvas, event));
+          return;
+        }
         editor.pointerDown({
           point: pointOf(canvas, event),
           button: event.button,
@@ -68,15 +73,28 @@ export function CanvasView() {
           event.preventDefault();
         }
       }}
-      onPointerMove={(event) =>
-        editor.pointerMove(pointOf(event.currentTarget, event), event.buttons, {
+      onPointerMove={(event) => {
+        const point = pointOf(event.currentTarget, event);
+        if (event.pointerType === "touch") {
+          editor.touchMove(event.pointerId, point);
+          return;
+        }
+        editor.pointerMove(point, event.buttons, {
           shift: event.shiftKey,
           ctrl: event.ctrlKey,
           alt: event.altKey,
-        })
-      }
-      onPointerUp={(event) => editor.pointerUp(event.button)}
-      onPointerLeave={() => editor.pointerLeave()}
+        });
+      }}
+      onPointerUp={(event) => {
+        if (event.pointerType === "touch") editor.touchUp(event.pointerId);
+        else editor.pointerUp(event.button);
+      }}
+      onPointerCancel={(event) => {
+        if (event.pointerType === "touch") editor.touchUp(event.pointerId);
+      }}
+      onPointerLeave={(event) => {
+        if (event.pointerType !== "touch") editor.pointerLeave();
+      }}
     />
   );
 }

@@ -103,6 +103,7 @@ import {
   type ViewArea,
   Viewport,
 } from "./viewport";
+import { TouchGesture } from "./touch";
 
 const DEFAULT_CANVAS_SIZE = 32;
 const DEFAULT_ZOOM = 16;
@@ -287,6 +288,7 @@ export class Editor {
   } | null = null;
   /** 도구 키를 그리는 도중에 뗐으면 그리기가 끝난 뒤 돌아갈 도구. */
   private toolAfterDrag: ToolId | null = null;
+  private readonly touch = new TouchGesture();
   /** 마우스 아래의 크기 조절 핸들. 커서 모양에 쓴다. */
   private hoverHandle: HandleHit | null = null;
   newSpriteOpen = false;
@@ -994,6 +996,32 @@ export class Editor {
     const layout = this.currentLayout();
     this.viewport.stepZoom(deltaY < 0 ? 1 : -1, point, layout);
     this.notify();
+  }
+
+  /** 손가락이 캔버스에 닿았다. 펜·마우스로 그리는 중에는 손바닥이 닿은 것으로 보고 무시한다. */
+  touchDown(id: number, point: Point): void {
+    if (this.drag) return;
+    this.touch.down(id, point);
+  }
+
+  /** 두 손가락으로 끌면 화면 이동, 벌리거나 좁히면 확대·축소. */
+  touchMove(id: number, point: Point): void {
+    const change = this.touch.move(id, point);
+    if (!change) return;
+    const layout = this.currentLayout();
+    this.viewport.panBy(change.dx, change.dy, layout.area.scale);
+    if (change.zoomSteps !== 0) {
+      this.viewport.stepZoom(
+        change.zoomSteps,
+        change.anchor,
+        this.currentLayout(),
+      );
+    }
+    this.notify();
+  }
+
+  touchUp(id: number): void {
+    this.touch.up(id);
   }
 
   // ---- 실행 취소 ----

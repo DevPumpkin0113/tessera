@@ -202,6 +202,27 @@ describe("Editor tool keys", () => {
   });
 });
 
+describe("Editor touch", () => {
+  const down = { point: POINT, shift: false, alt: false, ctrl: false };
+
+  it("zooms with two fingers", () => {
+    const editor = pencilEditor();
+    editor.touchDown(1, { x: 0, y: 0 });
+    editor.touchDown(2, { x: 100, y: 0 });
+    editor.touchMove(2, { x: 200, y: 0 });
+    expect(editor.viewport.zoom).toBeGreaterThan(4);
+  });
+
+  it("ignores fingers while the pen is drawing", () => {
+    const editor = pencilEditor();
+    editor.pointerDown({ ...down, button: 0 });
+    editor.touchDown(1, { x: 0, y: 0 });
+    editor.touchDown(2, { x: 100, y: 0 });
+    editor.touchMove(2, { x: 200, y: 0 });
+    expect(editor.viewport.zoom).toBe(4);
+  });
+});
+
 describe("Editor tabs", () => {
   const scribble = (editor: InstanceType<typeof Editor>) =>
     editor.applyAgentOps([{ op: "pixels", points: [[0, 0]], color: 1 }]);
