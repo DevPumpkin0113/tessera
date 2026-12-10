@@ -152,6 +152,56 @@ describe("Editor.wheel", () => {
   });
 });
 
+describe("Editor tool keys", () => {
+  const key = (code: string) => ({
+    code,
+    ctrl: false,
+    shift: false,
+    alt: false,
+    repeat: false,
+  });
+  const down = { point: POINT, shift: false, alt: false, ctrl: false };
+
+  it("stays on the tool when the key is only tapped", () => {
+    const editor = pencilEditor();
+    editor.keyDown(key("KeyE"));
+    editor.keyUp("KeyE");
+    expect(editor.tool).toBe("eraser");
+  });
+
+  it("returns to the previous tool after drawing with the key held", () => {
+    const editor = pencilEditor();
+    editor.keyDown(key("KeyE"));
+    editor.pointerDown({ ...down, button: 0 });
+    editor.pointerUp(0);
+    editor.keyUp("KeyE");
+    expect(editor.tool).toBe("pencil");
+  });
+
+  it("waits for the stroke to end when the key is released mid-stroke", () => {
+    const editor = pencilEditor();
+    editor.keyDown(key("KeyE"));
+    editor.pointerDown({ ...down, button: 0 });
+    editor.keyUp("KeyE");
+    expect(editor.tool).toBe("eraser");
+    editor.pointerUp(0);
+    expect(editor.tool).toBe("pencil");
+  });
+
+  it("returns after a long hold even without drawing", () => {
+    vi.useFakeTimers();
+    try {
+      const editor = pencilEditor();
+      editor.keyDown(key("KeyE"));
+      vi.advanceTimersByTime(1000);
+      editor.keyUp("KeyE");
+      expect(editor.tool).toBe("pencil");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("Editor tabs", () => {
   const scribble = (editor: InstanceType<typeof Editor>) =>
     editor.applyAgentOps([{ op: "pixels", points: [[0, 0]], color: 1 }]);

@@ -120,6 +120,8 @@ const NOTICE_DURATION_MS = 2500;
 const SETTINGS_SAVE_DELAY_MS = 300;
 /** 크기 조절 핸들을 잡는 거리(CSS 픽셀). 핸들 가운데에서 이만큼까지 잡힌다. */
 const HANDLE_HIT_RADIUS = 6;
+/** 도구 키를 이보다 오래 누르고 있다 떼면 캔버스를 쓰지 않았어도 원래 도구로 돌아간다. */
+const TOOL_KEY_HOLD_MS = 500;
 /** 틀 바깥에서 모서리 핸들로부터 이 거리(CSS 픽셀)까지 끌면 회전한다. */
 const ROTATE_REACH = 24;
 /** 회전 중 Shift로 맞추는 각도 단위. */
@@ -273,6 +275,18 @@ export class Editor {
   altHeld = false;
   /** Shift를 누르고 있으면 연필·지우개가 마지막 점에서 잇는 직선을 미리 보여 준다. */
   shiftHeld = false;
+  /**
+   * 도구 키를 누르고 있는 동안의 기록. 누른 채 캔버스를 쓰거나 오래 누르고 있다 떼면 원래 도구로 돌아간다.
+   * 펜 버튼을 도구 키로 매핑해 "누르는 동안만 지우개"처럼 쓰기 위해서다.
+   */
+  private heldToolKey: {
+    readonly code: string;
+    readonly previous: ToolId;
+    readonly since: number;
+    used: boolean;
+  } | null = null;
+  /** 도구 키를 그리는 도중에 뗐으면 그리기가 끝난 뒤 돌아갈 도구. */
+  private toolAfterDrag: ToolId | null = null;
   /** 마우스 아래의 크기 조절 핸들. 커서 모양에 쓴다. */
   private hoverHandle: HandleHit | null = null;
   newSpriteOpen = false;
@@ -1618,6 +1632,7 @@ export class Editor {
     }
     this.stopPlayback();
     this.sizingBrush = false;
+    if (this.heldToolKey) this.heldToolKey.used = true;
     const layout = this.currentLayout();
     const pos = layout.pixelAt(input.point);
     const { button } = input;
@@ -2011,6 +2026,11 @@ export class Editor {
 
   /** 진행 중인 조작을 끝낸다. 그리기면 실행 취소 기록에 남긴다. */
   private finishDrag(): void {
+    this.endDrag();
+    this.restoreToolAfterDrag();
+  }
+
+  private endDrag(): void {
     const drag = this.drag;
     this.drag = null;
     switch (drag?.kind) {
@@ -2070,6 +2090,7 @@ export class Editor {
     } else if (this.floating?.wholeCel) {
       this.cancelFloating();
     }
+    this.restoreToolAfterDrag();
     return true;
   }
 
@@ -2200,11 +2221,22 @@ export class Editor {
     if (!command) {
       return false;
     }
+    const previous = this.tool;
     this.run(command);
+    if (command.startsWith("tool.") && this.tool !== previous) {
+      this.heldToolKey = {
+        code: key.code,
+        // 도구 키를 누른 채 다른 도구 키를 눌러도 처음 도구로 돌아간다.
+        previous: this.heldToolKey?.previous ?? previous,
+        since: Date.now(),
+        used: false,
+      };
+    }
     return true;
   }
 
   keyUp(code: string): void {
+    this.releaseToolKey(code);
     if (code === "Space" && this.spaceHeld) {
       this.spaceHeld = false;
       this.notify();
@@ -2222,10 +2254,32 @@ export class Editor {
 
   /** 창이 초점을 잃으면 keyup이 오지 않으므로 누르고 있던 키를 모두 뗀 것으로 본다. */
   releaseHeldKeys(): void {
+    if (this.heldToolKey) this.releaseToolKey(this.heldToolKey.code);
     this.keyUp("Space");
     this.setModifierHeld("ctrlHeld", false);
     this.setModifierHeld("shiftHeld", false);
     this.setModifierHeld("altHeld", false);
+  }
+
+  /** 누르기만 하고 뗀 도구 키는 그 도구에 머물고, 쓰거나 오래 누른 키는 원래 도구로 돌린다. */
+  private releaseToolKey(code: string): void {
+    const held = this.heldToolKey;
+    if (held?.code !== code) return;
+    this.heldToolKey = null;
+    const spring = held.used || Date.now() - held.since >= TOOL_KEY_HOLD_MS;
+    if (!spring) return;
+    if (this.drag) {
+      this.toolAfterDrag = held.previous;
+    } else {
+      this.setTool(held.previous);
+    }
+  }
+
+  private restoreToolAfterDrag(): void {
+    const tool = this.toolAfterDrag;
+    if (tool === null || this.drag) return;
+    this.toolAfterDrag = null;
+    this.setTool(tool);
   }
 
   private setModifierHeld(
