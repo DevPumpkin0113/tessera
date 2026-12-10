@@ -34,6 +34,8 @@ import { NumberField } from "./controls/NumberField";
 import { commandTitle, gridContextMenu } from "./menus";
 import { useContextMenu } from "./useContextMenu";
 import { useEditor } from "./useEditor";
+import { Combobox } from "./controls/Combobox";
+import { TextField } from "./controls/TextField";
 
 /** 텍스트 도구에서 고를 수 있는 글꼴. 시스템에 깔린 글꼴 이름을 직접 적어도 된다. */
 const TEXT_FONTS = [
@@ -356,30 +358,23 @@ function TextOptions() {
   const { text, textStyle } = editor.settings;
   return (
     <>
-      <input
-        className="option-input text-value"
+      <TextField
+        className="text-value"
         aria-label={t("option.text")}
         value={text}
         onChange={(event) =>
           editor.updateSettings({ text: event.target.value })
         }
       />
-      <input
-        className="option-input font-name"
-        aria-label={t("option.font")}
-        list="text-fonts"
+      <Combobox
+        className="font-name"
+        label={t("option.font")}
         value={textStyle.font}
-        onChange={(event) =>
-          editor.updateSettings({
-            textStyle: { ...textStyle, font: event.target.value },
-          })
+        options={TEXT_FONTS}
+        onChange={(font) =>
+          editor.updateSettings({ textStyle: { ...textStyle, font } })
         }
       />
-      <datalist id="text-fonts">
-        {TEXT_FONTS.map((font) => (
-          <option key={font} value={font} />
-        ))}
-      </datalist>
       <label className="option-field">
         {t("option.size")}
         <NumberField

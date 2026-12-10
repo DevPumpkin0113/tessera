@@ -21,6 +21,7 @@ import { useContextMenu } from "./useContextMenu";
 import { commandTitle, layerContextMenu } from "./menus";
 import { useEditor } from "./useEditor";
 import { t } from "../i18n";
+import { TextField } from "./controls/TextField";
 
 /** 오른쪽 패널. 위는 색(선택기와 팔레트를 한 영역에), 아래는 레이어. */
 export function SidePanel() {
@@ -281,8 +282,8 @@ function LayerRow({
         {visible ? <IconEye size={15} /> : <IconEyeOff size={15} />}
       </button>
       {editing ? (
-        <input
-          className="option-input layer-name-input"
+        <TextField
+          className="layer-name-input"
           aria-label={t("layer.name")}
           defaultValue={name}
           autoFocus

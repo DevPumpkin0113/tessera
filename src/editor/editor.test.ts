@@ -115,6 +115,25 @@ describe("Editor tabs", () => {
     expect(editor.path).toBeNull();
   });
 
+  it("opens preview tabs that the next preview replaces until pinned", async () => {
+    const editor = pencilEditor();
+    scribble(editor);
+    await editor.openProjectFile("c:/art/a.png", true);
+    await editor.openProjectFile("c:/art/b.png", true);
+    // 두 번째 미리보기가 첫 미리보기 자리를 바꿔 쓴다.
+    expect(editor.tabs.map((tab) => tab.path)).toEqual([null, "c:/art/b.png"]);
+    // 고치면 고정되어, 다음 미리보기는 새 탭으로 열린다.
+    scribble(editor);
+    expect(editor.tabs[1].preview).toBe(false);
+    await editor.openProjectFile("c:/art/c.png", true);
+    expect(editor.tabs).toHaveLength(3);
+    // 두 번 누르기(고정 열기)는 이미 열린 미리보기를 고정한다.
+    await editor.openProjectFile("c:/art/c.png");
+    expect(editor.tabs[2].preview).toBe(false);
+    await editor.openProjectFile("c:/art/d.png", true);
+    expect(editor.tabs).toHaveLength(4);
+  });
+
   it("asks for every modified tab when the window closes", async () => {
     vi.mocked(platform.askSaveChanges).mockClear();
     const editor = pencilEditor();

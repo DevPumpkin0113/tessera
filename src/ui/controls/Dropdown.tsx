@@ -67,18 +67,22 @@ export function Dropdown<T extends string>({
   );
 }
 
-function DropdownList<T extends string>({
+/** `trigger` 아래(자리가 없으면 위)에 펼치는 목록. 드롭다운과 콤보박스가 함께 쓴다. */
+export function DropdownList<T extends string>({
   trigger,
   value,
   options,
   onPick,
   onClose,
+  spacePicks = true,
 }: {
   trigger: HTMLElement;
   value: T;
   options: readonly DropdownOption<T>[];
   onPick: (value: T) => void;
   onClose: () => void;
+  /** Space로 고르는지. 글자 입력란에 붙인 목록은 Space를 띄어쓰기로 둔다. */
+  spacePicks?: boolean;
 }) {
   const listRef = useRef<HTMLDivElement>(null);
   const [highlight, setHighlight] = useState(() =>
@@ -105,9 +109,9 @@ function DropdownList<T extends string>({
   }, [trigger]);
 
   // 최신 값을 창 이벤트 처리기에서 읽는다.
-  const state = useRef({ highlight, options, onPick, onClose });
+  const state = useRef({ highlight, options, onPick, onClose, spacePicks });
   useLayoutEffect(() => {
-    state.current = { highlight, options, onPick, onClose };
+    state.current = { highlight, options, onPick, onClose, spacePicks };
   });
 
   useEffect(() => {
@@ -118,8 +122,9 @@ function DropdownList<T extends string>({
       state.current.onClose();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      const { highlight, options, onPick, onClose } = state.current;
+      const { highlight, options, onPick, onClose, spacePicks } = state.current;
       const count = options.length;
+      if (event.key === " " && !spacePicks) return;
       switch (event.key) {
         case "ArrowDown":
           setHighlight((highlight + 1) % count);

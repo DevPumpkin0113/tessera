@@ -216,3 +216,19 @@ export function commandTitle(editor: Editor, id: CommandId): string {
   const label = commandLabel(id);
   return shortcut ? `${label} (${shortcut})` : label;
 }
+
+/** 다음으로 고를 수 있는 항목 번호. 구분선과 흐린 항목은 건너뛴다. 없으면 `null`. */
+export function stepHighlight(
+  entries: readonly MenuEntry[],
+  from: number | null,
+  delta: 1 | -1,
+): number | null {
+  const count = entries.length;
+  let index = from ?? (delta > 0 ? -1 : count);
+  for (let step = 0; step < count; step++) {
+    index = (index + delta + count) % count;
+    const entry = entries[index]!;
+    if (entry !== "separator" && !entry.dimmed) return index;
+  }
+  return null;
+}

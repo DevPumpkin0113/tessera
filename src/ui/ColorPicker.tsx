@@ -10,6 +10,7 @@ import {
 } from "../core";
 import { t } from "../i18n";
 import { cssColor } from "./css";
+import { TextField } from "./controls/TextField";
 
 /**
  * 패널에 펼쳐 두는 색 선택기: 채도·명도 영역, 색상 막대, 알파 막대, 16진 입력.
@@ -107,11 +108,9 @@ function HexField({
   return (
     <div className="hex-row">
       <span>{t("color.hex")}</span>
-      <input
-        className={`option-input ${error ? "invalid" : ""}`}
+      <TextField
+        className={error ? "invalid" : ""}
         aria-label={t("color.hex")}
-        autoComplete="off"
-        spellCheck={false}
         value={text}
         onChange={(event) => setText(event.target.value)}
         onBlur={apply}

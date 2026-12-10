@@ -225,6 +225,11 @@ export interface DocumentTab {
   viewport: Viewport;
   /** 마지막으로 읽거나 저장했을 때의 파일 표시(`platform.fileStamp`). 바깥 변경을 앱 저장과 가린다. */
   diskStamp: string | null;
+  /**
+   * 미리보기 탭(VS Code 방식). 파일 패널에서 한 번 누르면 이렇게 열리고, 다음 파일을 한 번 누르면 이 탭을 바꿔 쓴다.
+   * 고치거나, 탭·파일을 두 번 누르면 고정된다.
+   */
+  preview: boolean;
 }
 
 /** 열린 프로젝트(폴더)와 그 안의 파일 목록. */
@@ -357,6 +362,7 @@ export class Editor {
     viewport = new Viewport(
       this.tabs.length > 0 ? this.viewport.zoom : DEFAULT_ZOOM,
     ),
+    preview = false,
   ): void {
     const tab: DocumentTab = {
       id: this.nextTabId++,
@@ -366,6 +372,7 @@ export class Editor {
       paletteChanged: false,
       viewport,
       diskStamp: null,
+      preview,
     };
     const index = this.tabs.indexOf(this.tab);
     this.tabs.splice(index + 1, 0, tab);
@@ -385,6 +392,7 @@ export class Editor {
     document: Document,
     path: string | null,
     palette: Palette,
+    preview = false,
   ): void {
     const replaceable =
       this.tab.path === null &&
@@ -392,10 +400,18 @@ export class Editor {
       !this.document.canUndo() &&
       this.floating === null;
     const previous = this.tab;
-    this.addTab(document, path, palette);
+    this.addTab(document, path, palette, undefined, preview);
     if (replaceable) {
       this.tabs.splice(this.tabs.indexOf(previous), 1);
     }
+    this.notify();
+  }
+
+  /** 미리보기 탭을 고정한다(탭을 두 번 누를 때). */
+  pinTab(id: number): void {
+    const tab = this.tabs.find((candidate) => candidate.id === id);
+    if (!tab?.preview) return;
+    tab.preview = false;
     this.notify();
   }
 
@@ -465,6 +481,13 @@ export class Editor {
 
   /** 화면 상태가 바뀌었음을 알리고 캔버스를 다시 그린다. */
   notify(): void {
+    // 미리보기 탭은 고치는 순간 고정된다. 되돌려도 다시 미리보기가 되지 않는다(VS Code와 같다).
+    if (
+      this.tab.preview &&
+      (this.tabModified(this.tab) || this.document.canUndo())
+    ) {
+      this.tab.preview = false;
+    }
     this.version += 1;
     this.listeners.forEach((listener) => listener());
     this.updateTitle();
@@ -2419,18 +2442,31 @@ export class Editor {
     });
   }
 
-  /** 파일을 탭으로 연다. 이미 열려 있으면 그 탭으로 옮긴다. */
-  private async openPath(path: string): Promise<void> {
+  /**
+   * 파일을 탭으로 연다. 이미 열려 있으면 그 탭으로 옮긴다.
+   * `preview`면 미리보기 탭으로 열고, 이미 미리보기 탭이 있으면 그 자리를 바꿔 쓴다.
+   * 미리보기가 아니면 이미 열린 미리보기 탭도 고정한다.
+   */
+  private async openPath(path: string, preview = false): Promise<void> {
     const open = this.tabs.find(
       (tab) => tab.path !== null && samePathKey(tab.path) === samePathKey(path),
     );
     if (open) {
       this.selectTab(open.id);
+      if (!preview) this.pinTab(open.id);
       return;
     }
     const loaded = await this.loadFile(path, this.palette.colors);
     if (!loaded) return;
-    this.openDocument(loaded.document, path, loaded.palette);
+    const replaced = preview
+      ? this.tabs.find((tab) => tab.preview && !this.tabModified(tab))
+      : undefined;
+    if (replaced) this.selectTab(replaced.id);
+    this.openDocument(loaded.document, path, loaded.palette, preview);
+    if (replaced && this.tabs.includes(replaced)) {
+      this.tabs.splice(this.tabs.indexOf(replaced), 1);
+      this.notify();
+    }
     this.tab.diskStamp = await platform.fileStamp(path);
     await this.reportDroppedFeatures(path, loaded.warnings);
   }
@@ -2485,16 +2521,12 @@ export class Editor {
   project: Project | null = null;
 
   /** 왼쪽 파일 패널이 보인다. 프로젝트가 있어야 뜬다. */
+  /** 프로젝트가 없어도 보인다(폴더 열기 단추만 있는 빈 패널). */
   get filePanelVisible(): boolean {
-    return this.project !== null && this.appSettings.filePanel;
+    return this.appSettings.filePanel;
   }
 
-  /** 파일 패널을 켜고 끈다. 프로젝트가 없으면 폴더부터 고르게 한다. */
   toggleFilePanel(): void {
-    if (!this.project) {
-      void this.openFolder();
-      return;
-    }
     this.appSettings.filePanel = !this.appSettings.filePanel;
     this.notify();
     this.scheduleSettingsSave();
@@ -2525,9 +2557,9 @@ export class Editor {
     return true;
   }
 
-  /** 파일 패널에서 고른 파일을 연다. */
-  openProjectFile(path: string): Promise<void> {
-    return this.withBusy(() => this.openPath(path));
+  /** 파일 패널에서 고른 파일을 연다. 한 번 누르면 미리보기 탭, 두 번 누르면 고정 탭. */
+  openProjectFile(path: string, preview = false): Promise<void> {
+    return this.withBusy(() => this.openPath(path, preview));
   }
 
   /**
