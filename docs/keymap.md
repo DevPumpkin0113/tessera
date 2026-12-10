@@ -4,7 +4,7 @@
 
 ## 구조
 
-- 명령 목록: `src/editor/commands.ts`의 `COMMANDS`. 메뉴, 버튼, 단축키가 모두 같은 명령 ID(`edit.undo`, `tool.pencil` 등)를 부른다. 도구는 `tool.<도구 ID>`(`src/editor/tools.ts`), 확대 단계는 `view.zoom1`~`view.zoom32`.
+- 명령 목록: `src/editor/commands.ts`의 `COMMANDS`. 메뉴, 버튼, 단축키가 모두 같은 명령 ID(`edit.undo`, `tool.pencil` 등)를 부른다. 도구는 `tool.<도구 ID>`(`src/editor/tools.ts`), 확대 단계는 `view.zoom0.5`~`view.zoom32`(값은 배율, `0.5`는 50%). 50%보다 작은 축소(25%, 12.5%)는 Ctrl+-, 휠, 화면 맞춤으로 간다.
 - 기본 키: `src/editor/keymap.ts`의 `DEFAULT_BINDINGS`. 비어 있는 명령은 메뉴·버튼으로만 쓴다.
 - 한 키를 여러 명령에 붙일 수 있다. 적은 순서대로 후보가 되고, 지금 실행할 수 있는 첫 명령이 실행된다(Aseprite의 상황별 키). 화살표는 선택이 있으면 선택 이동, 없으면 ←→ 프레임·↑↓ 레이어 이동이고, Enter는 변형 중이면 적용, 아니면 재생이다.
 - 메뉴, 툴팁, 설정 화면(File → Settings…, Ctrl+K)의 단축키 목록은 키맵에서 키를 읽어 보여 주므로 따로 고칠 곳이 없다. 메뉴에 없는 명령(도구 고르기, 확대 단계, 붓 크기 등)의 키는 설정 화면 목록에서 본다.

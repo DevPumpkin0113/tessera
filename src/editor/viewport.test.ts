@@ -57,6 +57,17 @@ describe("Viewport", () => {
     expect([fitted.originX, fitted.originY]).toEqual([200 - 128, 150 - 128]);
   });
 
+  it("zooms out below 1x so a large canvas fits", () => {
+    const viewport = new Viewport(1);
+    viewport.fit(area(), 1000, 400);
+    // 400 / 1000 = 0.4 이므로 축소 단계 중 0.25가 가장 크다.
+    expect(viewport.zoom).toBe(0.25);
+    const layout = viewport.layout(area(), 1000, 400);
+    expect(layout.pixelAt({ x: 200, y: 150 })).toEqual({ x: 500, y: 200 });
+    viewport.stepZoom(-1, layout.center(), layout);
+    expect(viewport.zoom).toBe(0.125);
+  });
+
   it("leaves room for a bar at the bottom when fitting", () => {
     const viewport = new Viewport(64);
     viewport.fit(area(), 32, 32, 60);

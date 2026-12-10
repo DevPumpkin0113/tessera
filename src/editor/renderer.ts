@@ -20,6 +20,8 @@ const BACKDROP_COLOR = "#18191b";
 const CHECKER_CANVAS_PX = 4;
 const CHECKER_LIGHT = "#c8c8c8";
 const CHECKER_DARK = "#989898";
+/** 축소(배율 1 미만)일 때 체크무늬 한 칸의 장치 픽셀 수. 캔버스 픽셀 기준 무늬는 줄이면 깨진다. */
+const CHECKER_SCREEN_PX = 4;
 /** 선택 외곽선 점선 한 토막(장치 픽셀). */
 const DASH = 4;
 /** 크기 조절 핸들 한 변(CSS 픽셀). */
@@ -69,14 +71,19 @@ export class CanvasRenderer {
   ): number {
     const uploaded = this.syncSprite(document, options);
     const { originX, originY, zoom } = layout;
-    const width = document.width * zoom;
-    const height = document.height * zoom;
+    const width = Math.max(Math.round(document.width * zoom), 1);
+    const height = Math.max(Math.round(document.height * zoom), 1);
     const canvas = context.canvas;
 
     context.imageSmoothingEnabled = false;
     context.fillStyle = BACKDROP_COLOR;
     context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(this.checker!, originX, originY, width, height);
+    if (zoom >= 1) {
+      context.drawImage(this.checker!, originX, originY, width, height);
+    } else {
+      context.fillStyle = this.screenChecker(context);
+      context.fillRect(originX, originY, width, height);
+    }
     context.drawImage(this.sprite!, originX, originY, width, height);
     if (options.showGrid && zoom >= GRID_MIN_ZOOM) {
       paintGrid(context, layout);
@@ -95,6 +102,33 @@ export class CanvasRenderer {
       paintHandles(context, layout, options.handles);
     }
     return uploaded;
+  }
+
+  private screenCheckerPattern: CanvasPattern | null = null;
+
+  /** 화면 기준 체크무늬 채우기. 한 번 만들어 둔다. */
+  private screenChecker(context: CanvasRenderingContext2D): CanvasPattern {
+    if (!this.screenCheckerPattern) {
+      const tile = createCanvas(CHECKER_SCREEN_PX * 2, CHECKER_SCREEN_PX * 2);
+      const tileContext = tile.getContext("2d")!;
+      tileContext.fillStyle = CHECKER_LIGHT;
+      tileContext.fillRect(0, 0, tile.width, tile.height);
+      tileContext.fillStyle = CHECKER_DARK;
+      tileContext.fillRect(
+        CHECKER_SCREEN_PX,
+        0,
+        CHECKER_SCREEN_PX,
+        CHECKER_SCREEN_PX,
+      );
+      tileContext.fillRect(
+        0,
+        CHECKER_SCREEN_PX,
+        CHECKER_SCREEN_PX,
+        CHECKER_SCREEN_PX,
+      );
+      this.screenCheckerPattern = context.createPattern(tile, "repeat")!;
+    }
+    return this.screenCheckerPattern;
   }
 
   /** 문서가 바뀌었으면 합성 캔버스를 새로 만들고, 아니면 바뀐 영역만 다시 합쳐 올린다. */

@@ -14,7 +14,7 @@ import { RIGHT_CLICK_MODES, type RightClickMode } from "./settings";
 import { TOOL_IDS, toolLabel, type ToolId } from "./tools";
 
 /** 숫자 키 자리로 고르는 확대 단계(캔버스 픽셀당 장치 픽셀). */
-export const ZOOM_PRESETS = [1, 2, 4, 8, 16, 32] as const;
+export const ZOOM_PRESETS = [0.5, 1, 2, 4, 8, 16, 32] as const;
 
 /** 명령 이름은 문구 사전의 `command.<ID>`에 둔다(`commandLabel`). */
 interface CommandInfo {

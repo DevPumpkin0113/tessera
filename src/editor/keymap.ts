@@ -88,6 +88,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   "view.zoomIn": ["Ctrl+Equal", "Ctrl+Shift+Equal", "Ctrl+NumpadAdd"],
   "view.zoomOut": ["Ctrl+Minus", "Ctrl+NumpadSubtract"],
   "view.fit": ["Ctrl+Digit0", "Ctrl+Numpad0"],
+  "view.zoom0.5": ["Backquote"],
   "view.zoom1": ["Digit1", "Numpad1"],
   "view.zoom2": ["Digit2", "Numpad2"],
   "view.zoom4": ["Digit3", "Numpad3"],
