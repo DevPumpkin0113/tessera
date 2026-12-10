@@ -4,6 +4,7 @@ import { t } from "../i18n";
 import { Dialog } from "./controls/Dialog";
 import { NumberField } from "./controls/NumberField";
 import { useEditor } from "./useEditor";
+import { Button } from "./controls/Button";
 
 /** Aseprite의 New Sprite처럼 너비·높이를 묻는다. 칸이 1~`MAX_IMAGE_SIDE`로 맞춰 준다. */
 export function NewSpriteDialog() {
@@ -17,12 +18,12 @@ export function NewSpriteDialog() {
       onSubmit={() => void editor.createSprite(width, height)}
       footer={
         <>
-          <button type="button" onClick={() => editor.closeNewSprite()}>
+          <Button onClick={() => editor.closeNewSprite()}>
             {t("newSprite.cancel")}
-          </button>
-          <button type="submit" className="primary">
+          </Button>
+          <Button type="submit" primary>
             {t("newSprite.create")}
-          </button>
+          </Button>
         </>
       }
     >

@@ -43,7 +43,7 @@ export function TabBar() {
               onMouseDown={(event) => event.stopPropagation()}
               onClick={() => void editor.closeTab(tab.id)}
             >
-              <IconX size={12} stroke={2} />
+              <IconX size={12} />
             </button>
           </div>
         );

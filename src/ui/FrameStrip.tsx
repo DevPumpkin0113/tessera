@@ -21,6 +21,7 @@ import { useContextMenu } from "./useContextMenu";
 import { commandTitle, frameContextMenu } from "./menus";
 import { useEditor } from "./useEditor";
 import { t } from "../i18n";
+import { Button } from "./controls/Button";
 
 /** 프레임 썸네일 한 칸의 CSS 픽셀 크기. */
 const THUMB_SIZE = 40;
@@ -36,15 +37,13 @@ export function FrameStrip() {
   if (document.frames.length === 1) {
     return (
       <div className="frame-strip collapsed">
-        <button
-          type="button"
-          className="text-button"
+        <Button
           title={commandTitle(editor, "frame.new")}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => editor.addFrame()}
         >
           <IconMovie size={14} /> {t("frame.add")}
-        </button>
+        </Button>
       </div>
     );
   }
@@ -56,7 +55,7 @@ export function FrameStrip() {
           title={commandTitle(editor, "frame.previous")}
           onClick={() => editor.run("frame.previous")}
         >
-          <IconChevronLeft size={15} />
+          <IconChevronLeft size={14} />
         </BarButton>
         <BarButton
           title={commandTitle(editor, "frame.play")}
@@ -64,16 +63,16 @@ export function FrameStrip() {
           onClick={() => editor.togglePlay()}
         >
           {editor.playing ? (
-            <IconPlayerStop size={15} />
+            <IconPlayerStop size={14} />
           ) : (
-            <IconPlayerPlay size={15} />
+            <IconPlayerPlay size={14} />
           )}
         </BarButton>
         <BarButton
           title={commandTitle(editor, "frame.next")}
           onClick={() => editor.run("frame.next")}
         >
-          <IconChevronRight size={15} />
+          <IconChevronRight size={14} />
         </BarButton>
         <div className="separator" />
         <BarButton

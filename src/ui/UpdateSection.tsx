@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { t } from "../i18n";
 import { useEditor } from "./useEditor";
+import { Button } from "./controls/Button";
 
 const SHORT_COMMIT = 7;
 
@@ -55,28 +56,26 @@ export function UpdateSection() {
       </div>
       {confirming ? (
         <div className="update-buttons">
-          <button type="button" onClick={() => setConfirming(false)}>
+          <Button onClick={() => setConfirming(false)}>
             {t("update.cancel")}
-          </button>
-          <button
-            type="button"
-            className="primary"
+          </Button>
+          <Button
+            primary
             // 누른 "업데이트" 버튼이 사라지므로 초점을 여기로 옮겨 키보드로 이어 갈 수 있게 한다.
             autoFocus
             onClick={() => void start()}
           >
             {t("update.start")}
-          </button>
+          </Button>
         </div>
       ) : (
-        <button
-          type="button"
-          className={update.available ? "primary" : undefined}
+        <Button
+          primary={update.available}
           disabled={!update.canInstall || updateStarted}
           onClick={() => setConfirming(true)}
         >
           {t(update.available ? "update.update" : "update.rebuild")}
-        </button>
+        </Button>
       )}
     </div>
   );

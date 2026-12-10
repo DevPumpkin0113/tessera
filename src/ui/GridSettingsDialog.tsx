@@ -10,6 +10,7 @@ import { Dialog } from "./controls/Dialog";
 import { Dropdown } from "./controls/Dropdown";
 import { NumberField } from "./controls/NumberField";
 import { useEditor } from "./useEditor";
+import { Button } from "./controls/Button";
 
 /** 칸 격자의 모양·크기·시작 위치. 바꾸는 대로 캔버스에 보인다. */
 export function GridSettingsDialog() {
@@ -21,9 +22,9 @@ export function GridSettingsDialog() {
       title={t("grid.title")}
       onClose={close}
       footer={
-        <button type="button" className="primary" onClick={close}>
+        <Button primary onClick={close}>
           {t("settings.close")}
-        </button>
+        </Button>
       }
     >
       <div className="field">

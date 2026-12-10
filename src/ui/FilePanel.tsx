@@ -14,6 +14,7 @@ import { BarButton } from "./BarButton";
 import { commandLabel } from "../editor/commands";
 import { commandTitle } from "./menus";
 import { useEditor } from "./useEditor";
+import { Button } from "./controls/Button";
 
 /**
  * 왼쪽 프로젝트 파일 패널. 폴더를 접고 펼친다.
@@ -26,6 +27,11 @@ export function FilePanel() {
   if (!project) return <EmptyFilePanel />;
   const openPaths = new Set(
     editor.tabs.flatMap((tab) => (tab.path ? [tab.path] : [])),
+  );
+  const modifiedPaths = new Set(
+    editor.tabs.flatMap((tab) =>
+      tab.path && editor.tabModified(tab) ? [tab.path] : [],
+    ),
   );
   const toggle = (entry: FolderEntry) =>
     setCollapsed((current) => {
@@ -45,7 +51,7 @@ export function FilePanel() {
           title={commandTitle(editor, "view.filePanel")}
           onClick={() => editor.toggleFilePanel()}
         >
-          <IconX size={14} stroke={1.75} />
+          <IconX size={14} />
         </BarButton>
       </div>
       <div className="file-list" role="tree">
@@ -78,23 +84,20 @@ export function FilePanel() {
               >
                 {entry.isDir ? (
                   <>
-                    <Chevron size={12} stroke={2} />
-                    <IconFolder size={14} stroke={1.75} />
+                    <Chevron size={12} />
+                    <IconFolder size={14} />
                   </>
                 ) : isSpritePath(entry.path) ? (
-                  <IconStack2
-                    size={14}
-                    stroke={1.75}
-                    className="file-icon sprite"
-                  />
+                  <IconStack2 size={14} className="file-icon sprite" />
                 ) : (
-                  <IconPhoto
-                    size={14}
-                    stroke={1.75}
-                    className="file-icon image"
-                  />
+                  <IconPhoto size={14} className="file-icon image" />
                 )}
                 <span className="file-name">{name}</span>
+                {modifiedPaths.has(entry.path) && (
+                  <span className="file-modified" aria-hidden="true">
+                    ●
+                  </span>
+                )}
               </div>
             );
           })}
@@ -117,19 +120,17 @@ function EmptyFilePanel() {
           title={commandTitle(editor, "view.filePanel")}
           onClick={() => editor.toggleFilePanel()}
         >
-          <IconX size={14} stroke={1.75} />
+          <IconX size={14} />
         </BarButton>
       </div>
       <div className="file-panel-empty">
-        <button
-          type="button"
-          className="text-button"
+        <Button
           title={commandTitle(editor, "file.openFolder")}
           onClick={() => void editor.openFolder()}
         >
-          <IconFolderOpen size={14} stroke={1.75} />
+          <IconFolderOpen size={14} />
           {commandLabel("file.openFolder")}
-        </button>
+        </Button>
       </div>
     </aside>
   );

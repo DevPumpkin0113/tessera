@@ -48,7 +48,7 @@ function ColorSection() {
           title={commandTitle(editor, "color.swap")}
           onClick={() => editor.swapColors()}
         >
-          <IconArrowsExchange size={16} />
+          <IconArrowsExchange size={14} />
         </BarButton>
         <span className="color-hex">{toHex(editor.color(slot))}</span>
       </div>
@@ -270,17 +270,13 @@ function LayerRow({
         );
       }}
     >
-      <button
-        type="button"
-        className="eye-button"
+      <BarButton
         title={t(visible ? "layer.hide" : "layer.show")}
-        aria-label={t(visible ? "layer.hide" : "layer.show")}
-        onMouseDown={(event) => event.preventDefault()}
-        onPointerDown={(event) => event.stopPropagation()}
+        stopPointerDown
         onClick={() => editor.setLayerVisible(index, !visible)}
       >
-        {visible ? <IconEye size={15} /> : <IconEyeOff size={15} />}
-      </button>
+        {visible ? <IconEye size={14} /> : <IconEyeOff size={14} />}
+      </BarButton>
       {editing ? (
         <TextField
           className="layer-name-input"

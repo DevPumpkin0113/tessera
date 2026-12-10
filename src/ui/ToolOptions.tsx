@@ -86,14 +86,14 @@ export function ToolOptions() {
         title={commandTitle(editor, "view.zoomOut")}
         onClick={() => editor.zoomAtCenter(-1)}
       >
-        <IconMinus size={14} />
+        <IconMinus size={16} />
       </BarButton>
       <span className="zoom-label">{editor.viewport.zoom * 100}%</span>
       <BarButton
         title={commandTitle(editor, "view.zoomIn")}
         onClick={() => editor.zoomAtCenter(1)}
       >
-        <IconPlus size={14} />
+        <IconPlus size={16} />
       </BarButton>
       <BarButton
         title={commandTitle(editor, "view.fit")}

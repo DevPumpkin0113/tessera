@@ -6,6 +6,7 @@ import { Dialog } from "./controls/Dialog";
 import { Dropdown } from "./controls/Dropdown";
 import { UpdateSection } from "./UpdateSection";
 import { useEditor } from "./useEditor";
+import { Button } from "./controls/Button";
 
 /** 단축키 목록의 묶음 제목. 명령 ID의 앞부분(`file.` 등)으로 나눈다. */
 const GROUP_TITLES: Record<string, MessageKey> = {
@@ -52,14 +53,9 @@ export function SettingsDialog() {
       className="settings-dialog"
       onClose={() => editor.closeSettings()}
       footer={
-        <button
-          ref={closeRef}
-          type="button"
-          className="primary"
-          onClick={() => editor.closeSettings()}
-        >
+        <Button ref={closeRef} primary onClick={() => editor.closeSettings()}>
           {t("settings.close")}
-        </button>
+        </Button>
       }
     >
       <div className="field">

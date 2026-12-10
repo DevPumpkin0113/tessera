@@ -1,16 +1,21 @@
 import { type ReactNode } from "react";
 
-/** 작은 아이콘 버튼. 초점을 가져가지 않는다(가져가면 Space가 버튼을 누르게 된다). */
+/**
+ * 작은 아이콘 버튼(26×24). 초점을 가져가지 않는다(가져가면 Space가 버튼을 누르게 된다).
+ * `stopPointerDown`은 버튼이 누르면 골라지는 줄(레이어 줄 등) 안에 있을 때 그 줄까지 눌리지 않게 한다.
+ */
 export function BarButton({
   title,
   active = false,
   disabled = false,
+  stopPointerDown = false,
   onClick,
   children,
 }: {
   title: string;
   active?: boolean;
   disabled?: boolean;
+  stopPointerDown?: boolean;
   onClick: () => void;
   children: ReactNode;
 }) {
@@ -23,6 +28,9 @@ export function BarButton({
       aria-pressed={active}
       disabled={disabled}
       onMouseDown={(event) => event.preventDefault()}
+      onPointerDown={
+        stopPointerDown ? (event) => event.stopPropagation() : undefined
+      }
       onClick={onClick}
     >
       {children}

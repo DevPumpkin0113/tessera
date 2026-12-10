@@ -80,7 +80,7 @@ export function ToolStrip() {
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => editor.setTool(tool)}
               >
-                <Icon size={18} stroke={1.75} />
+                <Icon size={18} />
               </button>
             );
           })}
@@ -96,7 +96,7 @@ export function ToolStrip() {
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => editor.toggleToolsExpanded()}
       >
-        <ToggleIcon size={16} stroke={1.75} />
+        <ToggleIcon size={16} />
       </button>
     </nav>
   );
