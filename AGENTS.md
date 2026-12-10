@@ -44,8 +44,8 @@
 
 ## 작업 주의
 
-- 화면을 바꾸면 실제 창을 띄워 확인한다. 확대 상태의 선명도는 화면 캡처를 확대해서 본다.
-- computer-use로 개발 빌드 창에 접근하려면 `request_access`에 exe 전체 경로(`src-tauri/target/debug/tessera.exe`)를 준다. 이름(`tessera`)으로는 찾지 못한다.
+- 화면을 바꾸면 실제 창을 띄워 확인한다. 사용자 화면을 조작하지 않도록 `npm run -s devapp -- start [파일|폴더]`로 띄우고 `shot`·`key`·`click`·`drag`·`wheel`·`eval`로 확인한 뒤 `stop`으로 끈다(`scripts/devapp.mjs`, WebView2 디버그 포트). 창이 최소화돼 있어도 된다. 설정 파일과 `live.json`은 `start`가 백업하고 `stop`이 되돌린다. 확대 상태의 선명도는 캡처를 확대해서 본다.
+- 운영체제 대화상자(파일 선택, 확인 창)처럼 웹 화면 밖은 devapp으로 보이지 않는다. 그때만 사용자에게 알리고 computer-use를 쓴다. 개발 빌드 창에 접근하려면 `request_access`에 exe 전체 경로(`src-tauri/target/debug/tessera.exe`)를 준다. 이름(`tessera`)으로는 찾지 못한다.
 - 단축키는 `KeyboardEvent.code`(물리 키)로 판단한다. Shift로 바뀐 글자(`'` → `"`)나 자판 배치와 상관없게 하기 위해서다.
 - npm `@tauri-apps/api`·`@tauri-apps/cli`는 Rust `tauri` 크레이트와 마이너 버전까지 맞춘다. 다르면 `tauri dev`가 경고한다.
 - PowerShell 5.1의 `Get-Content`/`Set-Content`로 소스를 고치지 않는다. UTF-8 한글이 깨지고 BOM이 붙는다.
