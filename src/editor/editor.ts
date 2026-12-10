@@ -87,6 +87,7 @@ import {
   TOOL_IDS,
   type ToolId,
 } from "./tools";
+import { crosshairCursor, ROTATE_CURSOR, toolBadge } from "./cursors";
 import {
   type CanvasLayout,
   type Point,
@@ -114,12 +115,6 @@ const HANDLE_HIT_RADIUS = 6;
 const ROTATE_REACH = 24;
 /** 회전 중 Shift로 맞추는 각도 단위. */
 const ROTATE_SNAP_DEGREES = 15;
-/** 회전 커서. CSS에 회전 커서가 없어 둥근 화살표를 그려 쓴다. */
-const ROTATE_CURSOR = `url("data:image/svg+xml,${encodeURIComponent(
-  '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
-    '<g stroke="#000" stroke-width="4"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19 4v4h-4"/></g>' +
-    '<g stroke="#fff" stroke-width="2"><path d="M19 12a7 7 0 1 1-2.05-4.95"/><path d="M19 4v4h-4"/></g></svg>',
-)}") 12 12, alias`;
 /** 화살표 키에 Shift를 더하면 옮기는 픽셀 수. */
 export const NUDGE_FAR = 8;
 const APP_TITLE = import.meta.env.DEV ? "tessera (dev)" : "tessera";
@@ -151,6 +146,7 @@ export interface PointerInput {
 export interface PointerModifiers {
   readonly shift: boolean;
   readonly ctrl: boolean;
+  readonly alt: boolean;
 }
 
 /** 선택 영역을 옮기거나 붙여 넣는 중인 픽셀. 내려놓기 전까지 문서의 편집 묶음이 열려 있다. */
@@ -265,6 +261,13 @@ export class Editor {
   spaceHeld = false;
   /** Ctrl을 누르고 있으면 이동 도구가 된다(연필·지우개에서 Shift와 함께면 직선 각도 맞춤). */
   ctrlHeld = false;
+  /**
+   * Ctrl+휠로 붓 크기를 바꾸는 중. Ctrl을 떼거나 누를 때까지 이동 도구로 바꾸지 않고 원래 도구의 커서와
+   * 붓 외곽선을 보여 준다(크기가 얼마나 바뀌는지 보이게).
+   */
+  private sizingBrush = false;
+  /** Alt를 누르고 있으면 그리는 도구는 스포이트, 선택 도구는 빼기 선택이 된다. 커서 모양에 쓴다. */
+  altHeld = false;
   /** Shift를 누르고 있으면 연필·지우개가 마지막 점에서 잇는 직선을 미리 보여 준다. */
   shiftHeld = false;
   /** 마우스 아래의 크기 조절 핸들. 커서 모양에 쓴다. */
@@ -970,14 +973,16 @@ export class Editor {
   }
 
   /**
-   * 휠은 확대·축소, Ctrl+휠은 붓 크기(Aseprite 기본). 붓 크기는 Aseprite처럼 아래로 굴리면 커진다.
+   * 휠은 확대·축소, Ctrl+휠은 붓 크기(Aseprite 기본). 붓 크기는 위로 굴리면 커진다(확대와 같은 방향.
+   * Aseprite는 반대지만 2026-12-10 사용자 요청으로 바꿨다).
    */
   wheel(point: Point, deltaY: number, ctrl = false): void {
     if (deltaY === 0) {
       return;
     }
     if (ctrl) {
-      this.stepBrushSize(deltaY > 0 ? 1 : -1);
+      this.sizingBrush = isBrushTool(this.tool);
+      this.stepBrushSize(deltaY < 0 ? 1 : -1);
       return;
     }
     const layout = this.currentLayout();
@@ -1576,6 +1581,7 @@ export class Editor {
       return;
     }
     this.stopPlayback();
+    this.sizingBrush = false;
     const layout = this.currentLayout();
     const pos = layout.pixelAt(input.point);
     const { button } = input;
@@ -1586,6 +1592,7 @@ export class Editor {
       (button === MouseButton.Right && this.appSettings.rightClick === "pan");
     this.ctrlHeld = input.ctrl;
     this.shiftHeld = input.shift;
+    this.altHeld = input.alt;
     const handle =
       !panning && button === MouseButton.Left
         ? this.handleAt(input.point, layout)
@@ -1605,7 +1612,9 @@ export class Editor {
    * 연필·지우개에서 Shift도 함께 누르면 직선 각도 맞춤이라 도구를 바꾸지 않는다.
    */
   get activeTool(): ToolId {
-    return this.ctrlHeld && !this.joiningLine ? "move" : this.tool;
+    return this.ctrlHeld && !this.joiningLine && !this.sizingBrush
+      ? "move"
+      : this.tool;
   }
 
   /** Shift를 누른 연필·지우개: 마지막 점에서 직선으로 이을 차례다. */
@@ -1745,11 +1754,7 @@ export class Editor {
     input: PointerInput,
   ): Drag | null {
     const { button } = input;
-    const mode: MaskMode = input.shift
-      ? "add"
-      : input.alt
-        ? "subtract"
-        : "replace";
+    const mode = this.selectionMode(input);
     // 선택 영역 안을 끌면 픽셀을 옮긴다.
     if (
       button === MouseButton.Left &&
@@ -1789,10 +1794,14 @@ export class Editor {
     const drag = this.drag;
     if (
       !drag &&
-      (modifiers.ctrl !== this.ctrlHeld || modifiers.shift !== this.shiftHeld)
+      (modifiers.ctrl !== this.ctrlHeld ||
+        modifiers.shift !== this.shiftHeld ||
+        modifiers.alt !== this.altHeld)
     ) {
       this.ctrlHeld = modifiers.ctrl;
       this.shiftHeld = modifiers.shift;
+      this.altHeld = modifiers.alt;
+      if (!modifiers.ctrl) this.sizingBrush = false;
       this.notify();
     }
 
@@ -1934,9 +1943,33 @@ export class Editor {
     if (hit?.kind === "rotate") return ROTATE_CURSOR;
     if (hit) return resizeCursor(hit.handle, this.floatingAngle);
     if (this.spaceHeld || this.tool === "hand") return "grab";
-    if (this.activeTool === "move") return "move";
-    if (this.tool === "text") return "text";
-    return "crosshair";
+    const tool = this.activeTool;
+    if (tool === "move") return "move";
+    if (isSelectionTool(tool)) {
+      const mode = this.selectionMode({
+        shift: this.shiftHeld,
+        alt: this.altHeld,
+      });
+      // 선택 영역 안을 끌면 픽셀을 옮긴다(startSelectionDrag).
+      if (
+        mode === "replace" &&
+        !drag &&
+        this.hover &&
+        this.isInsideSelection(this.hover)
+      ) {
+        return "move";
+      }
+      return crosshairCursor(mode === "replace" ? tool : mode);
+    }
+    // 그리는 도구는 Alt를 누르는 동안 스포이트다(startToolDrag).
+    if (this.altHeld && !drag) return crosshairCursor("eyedropper");
+    if (tool === "text") return "text";
+    return crosshairCursor(toolBadge(tool));
+  }
+
+  /** Shift는 더하기, Alt는 빼기 선택. */
+  private selectionMode(keys: { shift: boolean; alt: boolean }): MaskMode {
+    return keys.shift ? "add" : keys.alt ? "subtract" : "replace";
   }
 
   /** 진행 중인 조작을 끝낸다. 그리기면 실행 취소 기록에 남긴다. */
@@ -2119,6 +2152,10 @@ export class Editor {
       this.setModifierHeld("shiftHeld", true);
       return false;
     }
+    if (key.code === "AltLeft" || key.code === "AltRight") {
+      this.setModifierHeld("altHeld", true);
+      return false;
+    }
     const command = this.keymap.commandFor(
       key,
       (id) => this.commandState(id).enabled,
@@ -2141,6 +2178,9 @@ export class Editor {
     if (code === "ShiftLeft" || code === "ShiftRight") {
       this.setModifierHeld("shiftHeld", false);
     }
+    if (code === "AltLeft" || code === "AltRight") {
+      this.setModifierHeld("altHeld", false);
+    }
   }
 
   /** 창이 초점을 잃으면 keyup이 오지 않으므로 누르고 있던 키를 모두 뗀 것으로 본다. */
@@ -2148,12 +2188,17 @@ export class Editor {
     this.keyUp("Space");
     this.setModifierHeld("ctrlHeld", false);
     this.setModifierHeld("shiftHeld", false);
+    this.setModifierHeld("altHeld", false);
   }
 
-  private setModifierHeld(key: "ctrlHeld" | "shiftHeld", held: boolean): void {
+  private setModifierHeld(
+    key: "ctrlHeld" | "shiftHeld" | "altHeld",
+    held: boolean,
+  ): void {
     // 끄는 도중에 도구가 바뀌지 않게 한다.
     if (this[key] === held || this.drag) return;
     this[key] = held;
+    if (key === "ctrlHeld" && !held) this.sizingBrush = false;
     this.notify();
   }
 

@@ -81,7 +81,12 @@ async function start(target) {
     cwd: join(ROOT, "src-tauri"),
     stdio: "inherit",
   });
-  if (build.status !== 0) throw new Error("cargo build failed");
+  if (build.status !== 0) {
+    // 사용자가 띄운 개발 창이 exe를 잡고 있으면 다시 쓸 수 없다. 화면 코드는 Vite가 바로 반영하므로
+    // 기존 exe로 이어 간다(Rust 변경은 그 창을 닫아야 반영된다).
+    if (!existsSync(EXE)) throw new Error("cargo build failed");
+    console.warn("devapp: cargo build failed; using the existing exe");
+  }
 
   let vitePid = null;
   if (!(await reachable(DEV_URL))) {

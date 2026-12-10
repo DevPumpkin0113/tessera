@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { PixelImage } from "../core";
+import { Mask, PixelImage } from "../core";
 
 // 창 제목·설정 저장 등이 Tauri를 부르지 않게 한다.
 vi.mock("./platform", async (importOriginal) => {
@@ -33,6 +33,7 @@ vi.stubGlobal("requestAnimationFrame", vi.fn());
 
 const { Editor } = await import("./editor");
 const platform = await import("./platform");
+const { crosshairCursor } = await import("./cursors");
 
 const POINT = { x: 10, y: 10 };
 const WHEEL_DOWN = 100;
@@ -51,15 +52,67 @@ function pencilEditor() {
   return editor;
 }
 
-describe("Editor.wheel", () => {
-  it("changes the brush size with Ctrl, growing when rolled down", () => {
+describe("Editor.cursor", () => {
+  const NO_KEYS = { shift: false, ctrl: false, alt: false };
+
+  it("shows the tool badge and the eyedropper while Alt is held", () => {
     const editor = pencilEditor();
-    editor.wheel(POINT, WHEEL_DOWN, true);
-    editor.wheel(POINT, WHEEL_DOWN, true);
-    expect(editor.appSettings.tools.brush.size).toBe(6);
+    editor.setTool("fill");
+    expect(editor.cursor).toBe(crosshairCursor("fill"));
+    editor.pointerMove(POINT, 0, { ...NO_KEYS, alt: true });
+    expect(editor.cursor).toBe(crosshairCursor("eyedropper"));
+    editor.pointerMove(POINT, 0, NO_KEYS);
+    expect(editor.cursor).toBe(crosshairCursor("fill"));
+  });
+
+  it("shows the selection mode and moving inside a selection", () => {
+    const editor = pencilEditor();
+    editor.setTool("lasso");
+    editor.pointerMove(POINT, 0, { ...NO_KEYS, shift: true });
+    expect(editor.cursor).toBe(crosshairCursor("add"));
+    editor.pointerMove(POINT, 0, { ...NO_KEYS, alt: true });
+    expect(editor.cursor).toBe(crosshairCursor("subtract"));
+    editor.pointerMove(POINT, 0, NO_KEYS);
+    expect(editor.cursor).toBe(crosshairCursor("lasso"));
+    editor.document.selection = Mask.rect(16, 16, {
+      x: 0,
+      y: 0,
+      width: 16,
+      height: 16,
+    });
+    expect(editor.hover).not.toBeNull();
+    expect(editor.cursor).toBe("move");
+  });
+});
+
+describe("Editor.wheel", () => {
+  it("changes the brush size with Ctrl, growing when rolled up", () => {
+    const editor = pencilEditor();
     editor.wheel(POINT, WHEEL_UP, true);
+    editor.wheel(POINT, WHEEL_UP, true);
+    expect(editor.appSettings.tools.brush.size).toBe(6);
+    editor.wheel(POINT, WHEEL_DOWN, true);
     expect(editor.appSettings.tools.brush.size).toBe(5);
     expect(editor.viewport.zoom).toBe(4);
+  });
+
+  it("keeps the brush cursor while Ctrl+wheel sizes the brush", () => {
+    const editor = pencilEditor();
+    const ctrl = {
+      code: "ControlLeft",
+      ctrl: true,
+      shift: false,
+      alt: false,
+      repeat: false,
+    };
+    editor.keyDown(ctrl);
+    expect(editor.cursor).toBe("move");
+    editor.wheel(POINT, WHEEL_UP, true);
+    expect(editor.activeTool).toBe("pencil");
+    expect(editor.cursor).toBe(crosshairCursor("pencil"));
+    editor.keyUp("ControlLeft");
+    editor.keyDown(ctrl);
+    expect(editor.activeTool).toBe("move");
   });
 
   it("zooms without Ctrl and leaves the brush alone", () => {

@@ -57,6 +57,7 @@ function EditorShell() {
 function useKeyboard(editor: Editor) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      blockWindowMenuKey(event);
       // 입력란과 대화상자 안의 키는 그쪽에 둔다.
       if (isTextField(event.target) || editor.dialogOpen) {
         return;
@@ -72,7 +73,10 @@ function useKeyboard(editor: Editor) {
         event.preventDefault();
       }
     };
-    const onKeyUp = (event: KeyboardEvent) => editor.keyUp(event.code);
+    const onKeyUp = (event: KeyboardEvent) => {
+      blockWindowMenuKey(event);
+      editor.keyUp(event.code);
+    };
     const onBlur = () => editor.releaseHeldKeys();
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
@@ -83,6 +87,16 @@ function useKeyboard(editor: Editor) {
       window.removeEventListener("blur", onBlur);
     };
   }, [editor]);
+}
+
+/**
+ * Alt나 F10만 눌렀다 떼면 Windows가 창의 (보이지 않는) 시스템 메뉴로 초점을 옮겨, 다시 누르거나 클릭할 때까지
+ * 마우스 이동이 화면에 오지 않는다(커서·붓 외곽선이 멈춘다). tessera는 이 키를 메뉴에 쓰지 않으므로 막는다.
+ */
+function blockWindowMenuKey(event: KeyboardEvent): void {
+  if (event.key === "Alt" || event.key === "F10") {
+    event.preventDefault();
+  }
 }
 
 function useCloseGuard(editor: Editor) {

@@ -57,26 +57,26 @@ export function ColorEditor({
         />
       </div>
       <div
-        className="slider hue-slider"
+        className="color-bar hue-bar"
         {...dragHandlers((fx) => change({ ...hsv, h: fx * 360 }))}
       >
         <div
-          className="slider-thumb"
+          className="color-bar-thumb"
           style={{ left: `${(hsv.h / 360) * 100}%` }}
         />
       </div>
       <div
-        className="slider alpha-slider checker"
+        className="color-bar alpha-bar checker"
         {...dragHandlers((fx) => change(hsv, Math.round(fx * 255)))}
       >
         <div
-          className="alpha-fill"
+          className="alpha-bar-fill"
           style={{
             background: `linear-gradient(to right, transparent, ${opaque})`,
           }}
         />
         <div
-          className="slider-thumb"
+          className="color-bar-thumb"
           style={{ left: `${(color.a / 255) * 100}%` }}
         />
       </div>

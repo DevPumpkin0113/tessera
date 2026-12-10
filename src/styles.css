@@ -711,14 +711,16 @@ input {
   pointer-events: none;
 }
 
-.slider {
+/* 색 선택기의 색상·알파 막대. 공용 Slider(.slider)와 이름을 나눠 배경이 덮이지 않게 한다. */
+.color-bar {
   position: relative;
   height: 14px;
+  cursor: crosshair;
   border-radius: 3px;
   touch-action: none;
 }
 
-.hue-slider {
+.hue-bar {
   background: linear-gradient(
     to right,
     #f00,
@@ -731,13 +733,13 @@ input {
   );
 }
 
-.alpha-fill {
+.alpha-bar-fill {
   position: absolute;
   inset: 0;
   border-radius: 3px;
 }
 
-.slider-thumb {
+.color-bar-thumb {
   position: absolute;
   top: -2px;
   bottom: -2px;
@@ -1102,8 +1104,10 @@ input {
 }
 
 .alpha-value {
-  width: 28px;
+  flex: none;
+  min-width: 44px;
   text-align: right;
+  white-space: nowrap;
 }
 
 .status-notice {

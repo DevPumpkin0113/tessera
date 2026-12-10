@@ -72,6 +72,7 @@ export function CanvasView() {
         editor.pointerMove(pointOf(event.currentTarget, event), event.buttons, {
           shift: event.shiftKey,
           ctrl: event.ctrlKey,
+          alt: event.altKey,
         })
       }
       onPointerUp={(event) => editor.pointerUp(event.button)}
