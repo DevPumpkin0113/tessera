@@ -17,12 +17,14 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
+tauri-plugin-clipboard-manager = "2"
 serde = { version = "1", features = ["derive"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 flate2 = "1"
 serde_json = "1"
 tiny_http = "0.12"
 notify-debouncer-mini = "0.8.0"
+trash = "5"
 
 # 의존성 디버그 정보가 target 용량 대부분을 차지한다. 내 코드는 줄 번호를 남긴다.
 [profile.dev]

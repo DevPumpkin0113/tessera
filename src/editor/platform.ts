@@ -1,5 +1,6 @@
 /** Tauri 쪽 기능: 파일 대화상자, 파일 읽기·쓰기(.aseprite, PNG), 실행 인자, 창. 화면 쪽 나머지는 이 모듈만 거친다. */
 
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { homeDir, join } from "@tauri-apps/api/path";
@@ -102,6 +103,45 @@ export async function onFolderChanged(
 /** 파일 수정 시각과 크기를 묶은 표시. 파일이 없으면 `null`. */
 export function fileStamp(path: string): Promise<string | null> {
   return invoke<string | null>("file_stamp", { path });
+}
+
+/** 파일이나 폴더의 이름을 바꾼다. 같은 이름이 있으면 실패한다. */
+export function renamePath(from: string, to: string): Promise<void> {
+  return invoke("rename_path", { from, to });
+}
+
+/** 새 폴더를 만든다. 이미 있으면 실패한다. */
+export function createFolder(path: string): Promise<void> {
+  return invoke("create_folder", { path });
+}
+
+/** 휴지통으로 옮긴다. */
+export function trashPath(path: string): Promise<void> {
+  return invoke("trash_path", { path });
+}
+
+/** 글자를 클립보드에 넣는다. 웹 클립보드는 창에 초점이 없으면 실패해서 Tauri 플러그인을 쓴다. */
+export function copyText(text: string): Promise<void> {
+  return writeText(text);
+}
+
+/** 파일 탐색기에서 그 항목을 골라 보여 준다. */
+export function revealPath(path: string): Promise<void> {
+  return invoke("reveal_path", { path });
+}
+
+/** 휴지통으로 옮길지 묻는다. 열린 탭의 저장 안 한 변경이 함께 버려지면 그것도 알린다. */
+export function confirmTrash(
+  name: string,
+  discardsChanges: boolean,
+): Promise<boolean> {
+  const body = t("dialog.trashBody");
+  return ask(discardsChanges ? `${body}\n${t("dialog.trashDiscards")}` : body, {
+    title: t("dialog.trashTitle", { name }),
+    kind: "warning",
+    okLabel: t("dialog.trash"),
+    cancelLabel: t("dialog.cancel"),
+  });
 }
 
 /** 열린 파일이 바깥에서 바뀌었는데 앱에도 저장 안 한 변경이 있을 때 다시 읽을지 묻는다. */

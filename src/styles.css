@@ -394,6 +394,17 @@ input {
   text-overflow: ellipsis;
 }
 
+.file-name-input {
+  flex: 1;
+  min-width: 0;
+  height: calc(var(--row-h) - 4px);
+}
+
+/* 새 폴더 입력 줄에서 펼침 화살표 자리만 비워 다른 폴더 줄과 맞춘다. */
+.file-chevron-space {
+  visibility: hidden;
+}
+
 .file-note {
   padding: 6px 10px;
   color: var(--warning);

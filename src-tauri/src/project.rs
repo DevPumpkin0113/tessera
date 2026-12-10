@@ -161,9 +161,76 @@ pub fn stamp(path: &Path) -> Option<String> {
     Some(format!("{modified}:{}", meta.len()))
 }
 
+/// 파일이나 폴더의 이름을 바꾼다. 같은 이름이 이미 있으면 덮어쓰지 않고 실패한다.
+pub fn rename(from: &Path, to: &Path) -> Result<(), String> {
+    if !from.exists() {
+        return Err(format!("{} does not exist", from.display()));
+    }
+    // Windows는 대소문자만 바꾸는 이름을 같은 파일로 본다. 그때는 그대로 바꾼다.
+    let same_file = from.to_string_lossy().to_lowercase() == to.to_string_lossy().to_lowercase();
+    if to.exists() && !same_file {
+        return Err(format!("{} already exists", to.display()));
+    }
+    std::fs::rename(from, to).map_err(|error| format!("{}: {error}", from.display()))
+}
+
+/// 새 폴더를 만든다. 이미 있으면 실패한다.
+pub fn create_folder(path: &Path) -> Result<(), String> {
+    std::fs::create_dir(path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// 휴지통으로 옮긴다(영구 삭제가 아니라 되살릴 수 있다).
+pub fn move_to_trash(path: &Path) -> Result<(), String> {
+    trash::delete(path).map_err(|error| format!("{}: {error}", path.display()))
+}
+
+/// 파일 탐색기에서 그 항목을 골라 보여 준다.
+pub fn reveal(path: &Path) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        // `/select,`와 경로를 한 인자로 넘겨야 탐색기가 공백 있는 경로를 제대로 읽는다.
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("explorer.exe")
+            .raw_arg(format!("/select,\"{}\"", path.display()))
+            .spawn()
+            .map(|_| ())
+            .map_err(|error| error.to_string())
+    }
+    #[cfg(not(windows))]
+    {
+        let folder = path.parent().unwrap_or(path);
+        std::process::Command::new(if cfg!(target_os = "macos") {
+            "open"
+        } else {
+            "xdg-open"
+        })
+        .arg(folder)
+        .spawn()
+        .map(|_| ())
+        .map_err(|error| error.to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn renames_without_overwriting() {
+        let root = std::env::temp_dir().join(format!("tessera-rename-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("a.png"), b"a").unwrap();
+        std::fs::write(root.join("b.png"), b"b").unwrap();
+        assert!(rename(&root.join("a.png"), &root.join("b.png")).is_err());
+        assert_eq!(std::fs::read(root.join("b.png")).unwrap(), b"b");
+        rename(&root.join("a.png"), &root.join("c.png")).unwrap();
+        assert!(!root.join("a.png").exists());
+        rename(&root.join("c.png"), &root.join("C.png")).unwrap();
+        create_folder(&root.join("new")).unwrap();
+        assert!(create_folder(&root.join("new")).is_err());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn lists_folders_first_and_only_images() {

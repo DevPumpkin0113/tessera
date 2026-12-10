@@ -91,6 +91,13 @@ import {
 import { crosshairCursor, ROTATE_CURSOR, toolBadge } from "./cursors";
 import type { PreviewDoc, WindowBounds } from "./previewLink";
 import {
+  childPath,
+  entryNameProblem,
+  movedPath,
+  samePathKey,
+  siblingPath,
+} from "./projectFiles";
+import {
   type CanvasLayout,
   type Point,
   type ViewArea,
@@ -234,12 +241,6 @@ export interface DocumentTab {
 export interface Project {
   root: string;
   listing: platform.FolderListing;
-}
-
-/** 대소문자와 구분자가 달라도 같은 Windows 경로로 본다. */
-function samePathKey(path: string): string {
-  const slashes = path.replaceAll("\\", "/");
-  return /^[a-z]:/i.test(slashes) ? slashes.toLowerCase() : slashes;
 }
 
 export class Editor {
@@ -2407,13 +2408,18 @@ export class Editor {
     return this.tabModified(this.tab);
   }
 
-  openNewSprite(): void {
+  /** 새 그림 대화상자가 파일 패널의 폴더에서 열렸으면 그 폴더. 이름을 받아 바로 저장한다. */
+  newSpriteFolder: string | null = null;
+
+  openNewSprite(folder: string | null = null): void {
     this.newSpriteOpen = true;
+    this.newSpriteFolder = folder;
     this.notify();
   }
 
   closeNewSprite(): void {
     this.newSpriteOpen = false;
+    this.newSpriteFolder = null;
     this.notify();
   }
 
@@ -2471,9 +2477,23 @@ export class Editor {
   }
 
   /** New Sprite 확인. 크기가 틀리면 `false`를 돌려주고 창을 그대로 둔다. */
-  async createSprite(width: number, height: number): Promise<boolean> {
+  /**
+   * 새 그림을 만든다. 파일 패널의 폴더에서 열었으면(`newSpriteFolder`) 그 폴더에 `name`.aseprite로
+   * 바로 저장하고 연다. 만들지 못했으면 `false`이고 대화상자는 열린 채로 둔다.
+   */
+  async createSprite(
+    width: number,
+    height: number,
+    name = "",
+  ): Promise<boolean> {
     if (!isValidSize(width, height)) {
       return false;
+    }
+    const folder = this.newSpriteFolder;
+    if (folder !== null) {
+      return this.withBusy(() =>
+        this.createSpriteFile(folder, name, width, height),
+      );
     }
     this.closeNewSprite();
     // 새 문서는 지금 쓰던 팔레트로 시작한다.
@@ -2482,6 +2502,41 @@ export class Editor {
       null,
       new Palette(this.palette.colors),
     );
+    return true;
+  }
+
+  private async createSpriteFile(
+    folder: string,
+    name: string,
+    width: number,
+    height: number,
+  ): Promise<boolean> {
+    const trimmed = name.trim();
+    const fileName = platform.isSpritePath(trimmed)
+      ? trimmed
+      : `${trimmed}.aseprite`;
+    if (!(await this.checkEntryName(trimmed))) return false;
+    const path = childPath(folder, fileName);
+    if ((await platform.fileStamp(path)) !== null) {
+      await platform.showError(
+        t("error.newSprite"),
+        t("error.nameTaken", { name: fileName }),
+      );
+      return false;
+    }
+    const palette = new Palette(this.palette.colors);
+    try {
+      await platform.saveSprite(
+        path,
+        spriteFromDocument(Document.blank(width, height), palette.colors),
+      );
+    } catch (error) {
+      await platform.showError(t("error.newSprite"), `${path}\n${error}`);
+      return false;
+    }
+    this.closeNewSprite();
+    await this.openPath(path);
+    await this.refreshProject();
     return true;
   }
 
@@ -2689,6 +2744,132 @@ export class Editor {
     this.notify();
     this.scheduleSettingsSave();
     return true;
+  }
+
+  /** 파일 목록을 새로 읽는다. 감시 알림을 기다리지 않고 앱이 바꾼 것을 바로 보일 때 쓴다. */
+  private async refreshProject(): Promise<void> {
+    const project = this.project;
+    if (!project) return;
+    try {
+      project.listing = await platform.listFolder(project.root);
+    } catch {
+      // 감시 알림이 곧 다시 읽는다.
+    }
+    this.notify();
+  }
+
+  /** 파일 패널 새 이름을 검사한다. 쓸 수 없으면 오류 창을 띄우고 `false`. */
+  private async checkEntryName(name: string): Promise<boolean> {
+    const problem = entryNameProblem(name);
+    if (problem === null) return true;
+    await platform.showError(
+      t("error.badName"),
+      problem === "empty" ? t("error.nameEmpty") : t("error.nameInvalid"),
+    );
+    return false;
+  }
+
+  /** 파일 탐색기에서 보여 준다. */
+  revealPath(path: string): void {
+    platform.revealPath(path).catch((error: unknown) => {
+      void platform.showError(t("error.reveal"), `${path}\n${error}`);
+    });
+  }
+
+  /** 글자(경로)를 클립보드에 넣는다. */
+  copyText(text: string): void {
+    platform.copyText(text).then(
+      () => this.showNotice(t("notice.copied")),
+      (error: unknown) =>
+        void platform.showError(t("error.copy"), String(error)),
+    );
+  }
+
+  /**
+   * 파일이나 폴더의 이름을 바꾼다. 그 안의 파일을 연 탭은 새 경로를 따라간다.
+   * 바꿨으면(이름이 같아 할 일이 없었어도) `true`.
+   */
+  renameEntry(path: string, name: string): Promise<boolean> {
+    return this.withBusy(async () => {
+      const trimmed = name.trim();
+      const target = siblingPath(path, trimmed);
+      if (target === path) return true;
+      if (!(await this.checkEntryName(trimmed))) return false;
+      try {
+        await platform.renamePath(path, target);
+      } catch (error) {
+        await platform.showError(t("error.rename"), String(error));
+        return false;
+      }
+      for (const tab of this.tabs) {
+        const moved = tab.path && movedPath(tab.path, path, target);
+        if (moved) tab.path = moved;
+      }
+      await this.refreshProject();
+      return true;
+    });
+  }
+
+  /** 폴더 안에 새 폴더를 만든다. 만들었으면 `true`. */
+  createFolder(parent: string, name: string): Promise<boolean> {
+    return this.withBusy(async () => {
+      const trimmed = name.trim();
+      if (!(await this.checkEntryName(trimmed))) return false;
+      try {
+        await platform.createFolder(childPath(parent, trimmed));
+      } catch (error) {
+        await platform.showError(t("error.newFolder"), String(error));
+        return false;
+      }
+      await this.refreshProject();
+      return true;
+    });
+  }
+
+  /**
+   * 묻고 나서 휴지통으로 옮긴다. 그 파일(폴더면 그 안 파일)을 연 탭은 닫는다.
+   * 저장하지 않은 변경이 있으면 확인 창에서 함께 알린다.
+   */
+  trashEntry(path: string): Promise<void> {
+    return this.withBusy(async () => {
+      const affected = this.tabs.filter(
+        (tab) => tab.path !== null && movedPath(tab.path, path, path) !== null,
+      );
+      const discards = affected.some((tab) => this.tabModified(tab));
+      if (!(await platform.confirmTrash(platform.fileName(path), discards))) {
+        return;
+      }
+      try {
+        await platform.trashPath(path);
+      } catch (error) {
+        await platform.showError(t("error.trash"), String(error));
+        return;
+      }
+      for (const tab of affected) this.dropTab(tab);
+      await this.refreshProject();
+    });
+  }
+
+  /** 묻지 않고 탭을 닫는다. 마지막 탭이면 빈 문서가 남는다. */
+  private dropTab(tab: DocumentTab): void {
+    const index = this.tabs.indexOf(tab);
+    if (index < 0) return;
+    if (this.tabs.length === 1) {
+      this.openDocument(
+        Document.blank(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE),
+        null,
+        new Palette(),
+      );
+      // 빈 문서가 그 탭 자리를 쓰지 않았으면(고친 탭이었으면) 따로 뺀다.
+      const left = this.tabs.indexOf(tab);
+      if (left >= 0) this.tabs.splice(left, 1);
+      if (!this.tabs.includes(this.tab)) this.activateTab(this.tabs[0]);
+      return;
+    }
+    this.tabs.splice(index, 1);
+    if (tab === this.tab) {
+      this.activateTab(this.tabs[Math.min(index, this.tabs.length - 1)]);
+    }
   }
 
   /** 파일 패널에서 고른 파일을 연다. 한 번 누르면 미리보기 탭, 두 번 누르면 고정 탭. */

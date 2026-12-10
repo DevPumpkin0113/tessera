@@ -161,6 +161,26 @@ fn file_stamp(path: PathBuf) -> Option<String> {
 }
 
 #[tauri::command]
+fn rename_path(from: PathBuf, to: PathBuf) -> Result<(), String> {
+    project::rename(&from, &to)
+}
+
+#[tauri::command]
+fn create_folder(path: PathBuf) -> Result<(), String> {
+    project::create_folder(&path)
+}
+
+#[tauri::command]
+fn trash_path(path: PathBuf) -> Result<(), String> {
+    project::move_to_trash(&path)
+}
+
+#[tauri::command]
+fn reveal_path(path: PathBuf) -> Result<(), String> {
+    project::reveal(&path)
+}
+
+#[tauri::command]
 fn finish_bench(app: tauri::AppHandle, report: String) {
     println!("{report}");
     app.exit(0);
@@ -170,6 +190,7 @@ fn finish_bench(app: tauri::AppHandle, report: String) {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .manage(project::WatchState::default())
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -195,7 +216,11 @@ pub fn run() {
             live::live_reply,
             list_folder,
             watch_folder,
-            file_stamp
+            file_stamp,
+            rename_path,
+            create_folder,
+            trash_path,
+            reveal_path
         ])
         // 메인 창이 닫히면 미리보기 창이 남아 있어도 앱을 끝낸다(저장 확인은 메인 창이 이미 거쳤다).
         .on_window_event(|window, event| {

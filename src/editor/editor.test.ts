@@ -14,6 +14,9 @@ vi.mock("./platform", async (importOriginal) => {
     askReload: vi.fn(() => Promise.resolve(reloadAnswer)),
     fileStamp: vi.fn(() => Promise.resolve(diskStamp)),
     loadImage: vi.fn(() => Promise.resolve(new PixelImage(3, 3))),
+    renamePath: vi.fn(resolved),
+    trashPath: vi.fn(resolved),
+    confirmTrash: vi.fn(() => Promise.resolve(true)),
     onFolderChanged: vi.fn((handle: (paths: string[]) => void) => {
       folderChanged = handle;
       return Promise.resolve();
@@ -223,6 +226,38 @@ describe("Editor tabs", () => {
     saveAnswer = "discard";
     expect(await editor.shouldClose()).toBe(true);
     expect(platform.askSaveChanges).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("Editor file panel actions", () => {
+  it("moves open tabs along with a renamed folder", async () => {
+    const editor = pencilEditor();
+    await editor.openProjectFile("c:/art/x/a.png");
+    await editor.openProjectFile("c:/art/xy.png");
+    expect(await editor.renameEntry("c:/art/x", "y")).toBe(true);
+    expect(platform.renamePath).toHaveBeenCalledWith("c:/art/x", "c:/art/y");
+    expect(editor.tabs.map((tab) => tab.path)).toEqual([
+      "c:/art/y/a.png",
+      "c:/art/xy.png",
+    ]);
+    // 쓸 수 없는 이름이면 파일을 건드리지 않는다.
+    vi.mocked(platform.renamePath).mockClear();
+    expect(await editor.renameEntry("c:/art/y", "a:b")).toBe(false);
+    expect(platform.renamePath).not.toHaveBeenCalled();
+  });
+
+  it("closes tabs of a trashed folder and says when edits are lost", async () => {
+    const editor = pencilEditor();
+    await editor.openProjectFile("c:/art/x/a.png");
+    editor.applyAgentOps([{ op: "pixels", points: [[0, 0]], color: 1 }]);
+    await editor.openProjectFile("c:/art/b.png");
+    await editor.trashEntry("c:/art/x");
+    expect(platform.confirmTrash).toHaveBeenCalledWith("x", true);
+    expect(platform.trashPath).toHaveBeenCalledWith("c:/art/x");
+    expect(editor.tabs.map((tab) => tab.path)).toEqual(["c:/art/b.png"]);
+    // 마지막 탭을 지우면 빈 문서가 남는다.
+    await editor.trashEntry("c:/art/b.png");
+    expect(editor.tabs.map((tab) => tab.path)).toEqual([null]);
   });
 });
 
