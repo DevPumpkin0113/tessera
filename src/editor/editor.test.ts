@@ -216,6 +216,16 @@ describe("Editor tabs", () => {
     expect(editor.tabs).toHaveLength(4);
   });
 
+  it("leaves a fresh untitled tab when the last untitled tab closes", async () => {
+    const editor = pencilEditor();
+    const first = editor.tabs[0].id;
+    await editor.closeTab();
+    expect(editor.tabs).toHaveLength(1);
+    expect(editor.tabs[0].id).not.toBe(first);
+    // 남은 탭이 지금 탭이라 그 문서에 그릴 수 있다.
+    expect(editor.displayName).toBe(editor.tabName(editor.tabs[0]));
+  });
+
   it("asks for every modified tab when the window closes", async () => {
     vi.mocked(platform.askSaveChanges).mockClear();
     const editor = pencilEditor();

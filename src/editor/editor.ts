@@ -443,18 +443,7 @@ export class Editor {
       // 어느 문서를 묻는지 보이게 그 탭으로 옮긴 뒤 묻는다.
       this.selectTab(tab.id);
       if (!(await this.confirmDiscard())) return;
-      const index = this.tabs.indexOf(tab);
-      if (this.tabs.length === 1) {
-        this.openDocument(
-          Document.blank(DEFAULT_CANVAS_SIZE, DEFAULT_CANVAS_SIZE),
-          null,
-          new Palette(),
-        );
-        this.tabs.splice(this.tabs.indexOf(tab), 1);
-      } else {
-        this.tabs.splice(index, 1);
-        this.activateTab(this.tabs[Math.min(index, this.tabs.length - 1)]);
-      }
+      this.dropTab(tab);
       this.notify();
     });
   }
@@ -2918,7 +2907,7 @@ export class Editor {
         null,
         new Palette(),
       );
-      // 빈 문서가 그 탭 자리를 쓰지 않았으면(고친 탭이었으면) 따로 뺀다.
+      // 손대지 않은 "제목 없음" 탭이면 빈 문서가 이미 그 자리를 대신했다. 아니면 따로 뺀다.
       const left = this.tabs.indexOf(tab);
       if (left >= 0) this.tabs.splice(left, 1);
       if (!this.tabs.includes(this.tab)) this.activateTab(this.tabs[0]);
