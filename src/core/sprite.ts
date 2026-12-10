@@ -12,6 +12,8 @@ export interface SpriteLayer {
   readonly visible: boolean;
   /** 0~255. */
   readonly opacity: number;
+  /** 없으면 잠기지 않은 레이어(이전 도우미가 쓴 머리말). */
+  readonly locked?: boolean;
 }
 
 /** 한 레이어·프레임의 그림. 그림은 캔버스 크기다. */
@@ -45,10 +47,11 @@ export function spriteFromDocument(
   return {
     width: document.width,
     height: document.height,
-    layers: document.layers.map(({ name, visible, opacity }) => ({
+    layers: document.layers.map(({ name, visible, opacity, locked }) => ({
       name,
       visible,
       opacity,
+      locked,
     })),
     durations: document.frames.map((frame) => frame.duration),
     cels,
@@ -57,10 +60,11 @@ export function spriteFromDocument(
 }
 
 export function documentFromSprite(sprite: SpriteData): Document {
-  const layers = sprite.layers.map(({ name, visible, opacity }) => ({
+  const layers = sprite.layers.map(({ name, visible, opacity, locked }) => ({
     name,
     visible,
     opacity,
+    locked,
     cels: sprite.durations.map((): PixelImage | null => null),
   }));
   for (const cel of sprite.cels) {

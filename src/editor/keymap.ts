@@ -79,6 +79,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   "layer.previous": ["ArrowDown"],
   "layer.new": ["Shift+KeyN"],
   "layer.toggleVisible": ["Shift+KeyX"],
+  "layer.mergeDown": ["Ctrl+KeyE"],
 
   "view.grid": ["Ctrl+Shift+Quote"],
   "view.tileGrid": ["Ctrl+Quote"],

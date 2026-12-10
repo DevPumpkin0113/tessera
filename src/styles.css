@@ -621,6 +621,40 @@ input {
   color: var(--text-disabled);
 }
 
+/* 끌어 놓을 자리. 위로 옮기면 그 줄 위에, 아래로 옮기면 그 줄 아래에 선을 보인다. */
+.layer-row.drop-above {
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+
+.layer-row.drop-below {
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+
+/* 잠금 단추는 잠긴 레이어에서만 늘 보이고, 그 밖에는 줄에 마우스를 올렸을 때 흐리게 보인다. */
+.layer-lock {
+  display: flex;
+  opacity: 0;
+}
+
+.layer-row:hover .layer-lock {
+  opacity: 0.5;
+}
+
+.layer-lock.locked,
+.layer-row:hover .layer-lock.locked {
+  opacity: 1;
+}
+
+.pixel-thumbnail {
+  flex: none;
+  background: repeating-conic-gradient(#c8c8c8 0% 25%, #989898 0% 50%) 0 0 / 6px
+    6px;
+}
+
+.layer-thumb {
+  border-radius: 2px;
+}
+
 .layer-name {
   flex: 1;
   overflow: hidden;
@@ -1088,9 +1122,8 @@ input {
   font-size: 11px;
 }
 
-.frame-thumb canvas {
-  background: repeating-conic-gradient(#c8c8c8 0% 25%, #989898 0% 50%) 0 0 / 8px
-    8px;
+.frame-thumb .pixel-thumbnail {
+  background-size: 8px 8px;
 }
 
 .frame-thumb.active {

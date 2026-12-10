@@ -128,6 +128,9 @@ export type Op =
   | { op: "renameLayer"; layer?: LayerRef; name: string }
   | { op: "setLayerVisible"; layer?: LayerRef; visible: boolean }
   | { op: "setLayerOpacity"; layer?: LayerRef; opacity: number }
+  | { op: "setLayerLocked"; layer?: LayerRef; locked: boolean }
+  | { op: "mergeDown"; layer?: LayerRef }
+  | { op: "flatten" }
   | { op: "addFrame"; copy?: boolean; duration?: number; frame?: number }
   | { op: "deleteFrame"; frame?: number }
   | { op: "setDuration"; frame?: number | "all"; duration: number }
@@ -192,6 +195,9 @@ export const OP_NAMES: readonly OpName[] = [
   "renameLayer",
   "setLayerVisible",
   "setLayerOpacity",
+  "setLayerLocked",
+  "mergeDown",
+  "flatten",
   "addFrame",
   "deleteFrame",
   "setDuration",
@@ -538,6 +544,28 @@ function applyOp(
       document.setLayerOpacity(document.activeLayer, opacity);
       return;
     }
+    case "setLayerLocked":
+      selectTarget(document, { layer: op.layer });
+      document.setLayerLocked(
+        document.activeLayer,
+        bool(op.locked, "locked", true),
+      );
+      return;
+    case "mergeDown":
+      selectTarget(document, { layer: op.layer });
+      if (!document.mergeDown()) {
+        throw new Error(
+          "cannot merge down: the layer is the bottom one or it or the one below is locked",
+        );
+      }
+      return;
+    case "flatten":
+      if (!document.flatten()) {
+        throw new Error(
+          "cannot flatten: there is only one layer or a layer is locked",
+        );
+      }
+      return;
     case "addFrame":
       selectTarget(document, { frame: op.frame });
       if (bool(op.copy, "copy", false)) document.duplicateFrame();
@@ -581,7 +609,7 @@ function applyOp(
 
 /** 점들을 한 실행 취소 단계로 칠한다. 캔버스 밖 점은 건너뛴다. */
 function paint(document: Document, points: Iterable<PixelPos>, color: Rgba) {
-  document.beginEdit();
+  beginOpEdit(document);
   for (const pos of points) {
     if (document.contains(pos)) document.setPixel(pos, color, false);
   }
@@ -695,7 +723,7 @@ function warnRowLengths(rows: string[], warn: (message: string) => void) {
 
 /** 픽셀마다 다른 색으로 한 실행 취소 단계에 칠한다. 캔버스 밖 점은 건너뛴다. */
 function paintColored(document: Document, pixels: [PixelPos, Rgba][]) {
-  document.beginEdit();
+  beginOpEdit(document);
   for (const [pos, color] of pixels) {
     if (document.contains(pos)) document.setPixel(pos, color, false);
   }
@@ -730,12 +758,22 @@ function copyInto(document: Document, image: PixelImage | null): void {
   for (let y = 0; y < document.height; y++) {
     for (let x = 0; x < document.width; x++) points.push({ x, y });
   }
-  document.beginEdit();
+  beginOpEdit(document);
   for (const pos of points) {
     const color = image?.get(pos) ?? TRANSPARENT;
     document.setPixel(pos, color, false);
   }
   document.endEdit();
+}
+
+/** 픽셀 편집 묶음을 연다. 잠긴 레이어면 조용히 넘어가지 않고 오류로 알린다. */
+function beginOpEdit(document: Document): void {
+  if (document.layer.locked) {
+    throw new Error(
+      `layer ${document.activeLayer} "${document.layer.name}" is locked; unlock it with setLayerLocked`,
+    );
+  }
+  document.beginEdit();
 }
 
 function moveLayer(document: Document, by: number): void {

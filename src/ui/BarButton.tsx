@@ -1,4 +1,4 @@
-import { type ReactNode } from "react";
+import { type MouseEvent, type ReactNode } from "react";
 
 /**
  * 작은 아이콘 버튼(26×24). 초점을 가져가지 않는다(가져가면 Space가 버튼을 누르게 된다).
@@ -16,7 +16,7 @@ export function BarButton({
   active?: boolean;
   disabled?: boolean;
   stopPointerDown?: boolean;
-  onClick: () => void;
+  onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   children: ReactNode;
 }) {
   return (

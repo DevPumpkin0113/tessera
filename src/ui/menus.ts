@@ -93,6 +93,10 @@ const MENU_LAYOUT: MenuLayout = [
       "layer.moveUp",
       "layer.moveDown",
       "layer.toggleVisible",
+      "layer.toggleLock",
+      "-",
+      "layer.mergeDown",
+      "layer.flatten",
       "-",
       "layer.next",
       "layer.previous",
@@ -152,6 +156,10 @@ const LAYER_CONTEXT_ITEMS: (CommandId | "-")[] = [
   "layer.moveUp",
   "layer.moveDown",
   "layer.toggleVisible",
+  "layer.toggleLock",
+  "-",
+  "layer.mergeDown",
+  "layer.flatten",
 ];
 
 const FRAME_CONTEXT_ITEMS: (CommandId | "-")[] = [

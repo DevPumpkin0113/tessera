@@ -13,6 +13,31 @@ const pixel = (ws: Workspace, x: number, y: number, layer = 0, frame = 0) =>
   ws.document.cel(layer, frame)?.get({ x, y }) ?? null;
 
 describe("applyOps", () => {
+  it("refuses to draw on a locked layer and merges layers", () => {
+    const ws = workspace(2, 1);
+    applyOps(ws, [
+      { op: "pixels", points: [[0, 0]], color: 0 },
+      { op: "addLayer", name: "top" },
+      { op: "pixels", points: [[1, 0]], color: 1 },
+      { op: "setLayerLocked", layer: "top", locked: true },
+    ]);
+    expect(() =>
+      applyOps(ws, [
+        { op: "pixels", layer: "top", points: [[0, 0]], color: 1 },
+      ]),
+    ).toThrow(/locked/);
+    expect(() => applyOps(ws, [{ op: "mergeDown", layer: "top" }])).toThrow(
+      /cannot merge/,
+    );
+    applyOps(ws, [
+      { op: "setLayerLocked", layer: "top", locked: false },
+      { op: "mergeDown", layer: "top" },
+    ]);
+    expect(ws.document.layers).toHaveLength(1);
+    expect(pixel(ws, 0, 0)).toEqual(RED);
+    expect(pixel(ws, 1, 0)).toEqual(BLUE);
+  });
+
   it("draws shapes with hex and palette colors", () => {
     const ws = workspace();
     applyOps(ws, [

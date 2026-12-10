@@ -17,6 +17,9 @@ pub struct SpriteLayer {
     /// 레이어 불투명도(0~255). 셀 픽셀의 알파에 곱해 합친다.
     #[serde(default = "opaque")]
     pub opacity: u8,
+    /// 잠긴 레이어(.aseprite에서 Editable 표시가 없는 레이어).
+    #[serde(default)]
+    pub locked: bool,
 }
 
 fn opaque() -> u8 {
@@ -175,6 +178,7 @@ mod tests {
                 name: "바탕".into(),
                 visible: true,
                 opacity: 200,
+                locked: true,
             }],
             durations: vec![100, 250],
             cels: vec![SpriteCel {

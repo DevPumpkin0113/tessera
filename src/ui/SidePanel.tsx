@@ -6,6 +6,8 @@ import {
   IconCopy,
   IconEye,
   IconEyeOff,
+  IconLock,
+  IconLockOpen,
   IconPlus,
   IconReplace,
   IconTrash,
@@ -22,6 +24,7 @@ import { commandTitle, layerContextMenu } from "./menus";
 import { useEditor } from "./useEditor";
 import { t } from "../i18n";
 import { TextField } from "./controls/TextField";
+import { PixelThumbnail } from "./PixelThumbnail";
 
 /** 오른쪽 패널. 위는 색(선택기와 팔레트를 한 영역에), 아래는 레이어. */
 export function SidePanel() {
@@ -152,10 +155,6 @@ function Palette() {
 function LayersSection() {
   const editor = useEditor();
   const { document } = editor;
-  // 위 레이어가 위에 보이게 거꾸로 나열한다.
-  const rows = document.layers
-    .map((layer, index) => ({ layer, index }))
-    .reverse();
   return (
     <section className="panel-section layers">
       <div className="section-header">
@@ -195,17 +194,7 @@ function LayersSection() {
         </BarButton>
       </div>
       <LayerOpacity />
-      <div className="layer-list">
-        {rows.map(({ layer, index }) => (
-          <LayerRow
-            key={layer.id}
-            index={index}
-            name={layer.name}
-            visible={layer.visible}
-            active={index === document.activeLayer}
-          />
-        ))}
-      </div>
+      <LayerList />
     </section>
   );
 }
@@ -238,16 +227,143 @@ function LayerOpacity() {
   );
 }
 
+/** 누른 채 이만큼(px) 움직여야 끌기로 본다. 그보다 작으면 누르기(레이어 고르기)다. */
+const LAYER_DRAG_THRESHOLD = 4;
+/** 레이어 줄 썸네일 크기(px). */
+const LAYER_THUMB_SIZE = 20;
+
+/** 끌고 있는 레이어와 놓을 자리. */
+interface LayerDrag {
+  readonly from: number;
+  readonly startY: number;
+  readonly pointerId: number;
+  /** 문턱을 넘어 끌기가 시작됐다. */
+  moving: boolean;
+}
+
+/**
+ * 레이어 목록. 위 레이어가 위에 보이게 거꾸로 나열하고, 줄을 끌어 순서를 바꾼다.
+ * 끄는 동안 놓을 자리에 선을 보이고, 놓으면 실행 취소 한 단계로 옮긴다.
+ */
+function LayerList() {
+  const editor = useEditor();
+  const { document } = editor;
+  const drag = useRef<LayerDrag | null>(null);
+  /** 끌고 있는 레이어와 놓을 자리(레이어 번호). 끌지 않으면 `null`. */
+  const [drop, setDrop] = useState<{ from: number; to: number } | null>(null);
+  const rows = document.layers
+    .map((layer, index) => ({ layer, index }))
+    .reverse();
+
+  /** 포인터 높이에 있는 줄의 레이어 번호. 목록 위·아래 밖이면 맨 위·맨 아래 레이어. */
+  const layerAt = (list: HTMLElement, clientY: number): number => {
+    const rowElements = [
+      ...list.querySelectorAll<HTMLElement>("[data-layer-index]"),
+    ];
+    for (const row of rowElements) {
+      if (clientY < row.getBoundingClientRect().bottom) {
+        return Number(row.dataset.layerIndex);
+      }
+    }
+    return 0;
+  };
+  const finish = () => {
+    drag.current = null;
+    setDrop(null);
+  };
+
+  return (
+    <div
+      className="layer-list"
+      onPointerDown={(event) => {
+        const row = (event.target as HTMLElement).closest<HTMLElement>(
+          "[data-layer-index]",
+        );
+        if (
+          event.button !== MouseButton.Left ||
+          !row ||
+          (event.target as HTMLElement).closest("button, input")
+        ) {
+          return;
+        }
+        drag.current = {
+          from: Number(row.dataset.layerIndex),
+          startY: event.clientY,
+          pointerId: event.pointerId,
+          moving: false,
+        };
+      }}
+      onPointerMove={(event) => {
+        const current = drag.current;
+        if (!current || current.pointerId !== event.pointerId) return;
+        if (!current.moving) {
+          if (Math.abs(event.clientY - current.startY) < LAYER_DRAG_THRESHOLD) {
+            return;
+          }
+          current.moving = true;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }
+        setDrop({
+          from: current.from,
+          to: layerAt(event.currentTarget, event.clientY),
+        });
+      }}
+      onPointerUp={(event) => {
+        const current = drag.current;
+        if (current?.moving && drop) {
+          editor.moveLayerTo(drop.from, drop.to);
+        }
+        if (current?.pointerId === event.pointerId) finish();
+      }}
+      onPointerCancel={finish}
+      onLostPointerCapture={() => {
+        if (drag.current?.moving) finish();
+      }}
+    >
+      {rows.map(({ layer, index }) => {
+        const dropClass =
+          drop && drop.to === index && drop.from !== index
+            ? index > drop.from
+              ? "drop-above"
+              : "drop-below"
+            : "";
+        return (
+          <LayerRow
+            key={layer.id}
+            index={index}
+            name={layer.name}
+            visible={layer.visible}
+            locked={layer.locked}
+            active={index === document.activeLayer}
+            dropClass={dropClass}
+            revision={document.revision}
+            frame={document.activeFrame}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
 function LayerRow({
   index,
   name,
   visible,
+  locked,
   active,
+  dropClass,
+  revision,
+  frame,
 }: {
   index: number;
   name: string;
   visible: boolean;
+  locked: boolean;
   active: boolean;
+  /** 끌어 놓을 자리 표시(`drop-above`·`drop-below`) 또는 빈 글자. */
+  dropClass: string;
+  revision: number;
+  frame: number;
 }) {
   const editor = useEditor();
   const openContextMenu = useContextMenu();
@@ -259,7 +375,8 @@ function LayerRow({
   };
   return (
     <div
-      className={`layer-row ${active ? "active" : ""} ${visible ? "" : "hidden-layer"}`}
+      className={`layer-row ${active ? "active" : ""} ${visible ? "" : "hidden-layer"} ${dropClass}`}
+      data-layer-index={index}
       // 어느 버튼으로 누르든 그 레이어를 고른다. 우클릭 패널의 명령은 고른 레이어에 쓰인다.
       onPointerDown={() => editor.selectLayer(index)}
       onDoubleClick={startRename}
@@ -273,10 +390,30 @@ function LayerRow({
       <BarButton
         title={t(visible ? "layer.hide" : "layer.show")}
         stopPointerDown
-        onClick={() => editor.setLayerVisible(index, !visible)}
+        onClick={(event) => {
+          // Alt+누르기: 이 레이어만 보이기, 다시 누르면 모두 보이기.
+          if (event.altKey) editor.soloLayer(index);
+          else editor.setLayerVisible(index, !visible);
+        }}
       >
         {visible ? <IconEye size={14} /> : <IconEyeOff size={14} />}
       </BarButton>
+      <span className={`layer-lock ${locked ? "locked" : ""}`}>
+        <BarButton
+          title={t(locked ? "layer.unlock" : "layer.lock")}
+          stopPointerDown
+          onClick={() => editor.setLayerLocked(index, !locked)}
+        >
+          {locked ? <IconLock size={14} /> : <IconLockOpen size={14} />}
+        </BarButton>
+      </span>
+      <PixelThumbnail
+        className="layer-thumb"
+        getImage={() => editor.document.cel(index, frame)}
+        source={editor.document}
+        revision={`${revision}|${index}|${frame}`}
+        size={LAYER_THUMB_SIZE}
+      />
       {editing ? (
         <TextField
           className="layer-name-input"

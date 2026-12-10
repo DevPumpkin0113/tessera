@@ -77,6 +77,7 @@ fn read(path: &Path) -> Result<(Sprite, Vec<String>), FileError> {
             name: IMAGE_LAYER_NAME.into(),
             visible: true,
             opacity: u8::MAX,
+            locked: false,
         }],
         durations: vec![IMAGE_FRAME_DURATION],
         cels: vec![SpriteCel {

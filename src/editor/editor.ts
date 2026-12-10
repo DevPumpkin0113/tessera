@@ -1068,7 +1068,7 @@ export class Editor {
   /** 클립보드 그림을 원래 자리에 떠 있는 픽셀로 붙여 넣는다. 사각형 선택 도구로 바꿔 바로 옮길 수 있게 한다. */
   paste(): void {
     const clipboard = this.clipboard;
-    if (!clipboard) {
+    if (!clipboard || this.refuseLocked()) {
       return;
     }
     this.prepareEdit();
@@ -1079,6 +1079,7 @@ export class Editor {
 
   /** 선택 영역(없으면 셀 전체)을 지운다. 떠 있는 픽셀은 버린다. */
   deleteSelection(): void {
+    if (!this.floating && this.refuseLocked()) return;
     if (this.floating) {
       // 옮기던 픽셀은 원래 자리에서 이미 지웠으므로 묶음을 닫기만 하면 버려진다.
       this.document.selection = null;
@@ -1342,6 +1343,7 @@ export class Editor {
   }
 
   private lift(mask: Mask, wholeCel: boolean): boolean {
+    if (this.refuseLocked()) return false;
     const pixels = copyPixels(this.document, mask);
     if (!pixels) {
       return false;
@@ -1429,6 +1431,48 @@ export class Editor {
     this.prepareEdit();
     this.document.moveLayer(delta);
     this.notify();
+  }
+
+  /** 레이어 목록에서 끌어 옮긴다. */
+  moveLayerTo(from: number, to: number): void {
+    this.prepareEdit();
+    this.document.moveLayerTo(from, to);
+    this.notify();
+  }
+
+  mergeDown(): void {
+    this.prepareEdit();
+    this.document.mergeDown();
+    this.notify();
+  }
+
+  flatten(): void {
+    this.prepareEdit();
+    this.document.flatten();
+    this.notify();
+  }
+
+  setLayerLocked(index: number, locked: boolean): void {
+    // 옮기던 픽셀은 잠그기 전에 내려놓는다(잠근 뒤에는 내려놓을 수 없다).
+    this.prepareEdit();
+    this.document.setLayerLocked(index, locked);
+    this.notify();
+  }
+
+  /** 이 레이어만 보이게, 다시 누르면 모두 보이게(눈 단추 Alt+누르기). */
+  soloLayer(index: number): void {
+    this.document.soloLayer(index);
+    this.notify();
+  }
+
+  /** 지금 레이어가 잠겼으면 알리고 `true`. 픽셀을 바꾸는 동작이 시작 전에 묻는다. */
+  private refuseLocked(): boolean {
+    const layer = this.document.layer;
+    if (!layer.locked) return false;
+    this.showNotice(t("notice.layerLocked", { name: layer.name }), {
+      warning: true,
+    });
+    return true;
   }
 
   renameLayer(index: number, name: string): void {
@@ -1691,6 +1735,7 @@ export class Editor {
       this.pick(pos, slot);
       return { kind: "pick", slot, button };
     }
+    if (tool !== "hand" && this.refuseLocked()) return null;
     const color = this.color(slot);
     // 설정이 "지우기"면 그리는 도구의 오른쪽 버튼은 어느 도구든 지우개 획이다.
     if (
@@ -2245,6 +2290,12 @@ export class Editor {
         return { checked: this.playing, enabled: document.frames.length > 1 };
       case "layer.delete":
         return { enabled: document.layers.length > 1 };
+      case "layer.mergeDown":
+        return { enabled: document.canMergeDown() };
+      case "layer.flatten":
+        return { enabled: document.canFlatten() };
+      case "layer.toggleLock":
+        return { checked: document.layer.locked, enabled: true };
       case "layer.moveUp":
       case "layer.next":
         return { enabled: document.activeLayer < document.layers.length - 1 };
@@ -2368,6 +2419,13 @@ export class Editor {
       "layer.delete": () => this.deleteLayer(),
       "layer.moveUp": () => this.moveLayer(1),
       "layer.moveDown": () => this.moveLayer(-1),
+      "layer.mergeDown": () => this.mergeDown(),
+      "layer.flatten": () => this.flatten(),
+      "layer.toggleLock": () =>
+        this.setLayerLocked(
+          this.document.activeLayer,
+          !this.document.layer.locked,
+        ),
       "layer.toggleVisible": () =>
         this.setLayerVisible(
           this.document.activeLayer,

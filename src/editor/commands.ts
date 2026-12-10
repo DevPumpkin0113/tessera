@@ -82,6 +82,9 @@ const BASE_COMMANDS = {
   "layer.moveUp": {},
   "layer.moveDown": {},
   "layer.toggleVisible": {},
+  "layer.toggleLock": {},
+  "layer.mergeDown": {},
+  "layer.flatten": {},
   "layer.previous": { repeat: true },
   "layer.next": { repeat: true },
 

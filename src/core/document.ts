@@ -8,6 +8,7 @@ import {
 import { applyInk, type Ink } from "./ink";
 import { type PixelPos, type PixelRect, unionRect } from "./geometry";
 import { type Edit, History } from "./history";
+import { compositeFrame, mergeCels } from "./composite";
 import { PixelImage } from "./image";
 import { type Mask } from "./mask";
 
@@ -28,6 +29,8 @@ export interface Layer {
   visible: boolean;
   /** 0~255. 합칠 때 셀 픽셀의 알파에 곱한다. */
   opacity: number;
+  /** 잠긴 레이어는 픽셀을 바꾸지 않는다(그리기·지우기·옮기기·합치기). .aseprite의 Editable 반대다. */
+  locked: boolean;
   readonly cels: (PixelImage | null)[];
 }
 
@@ -51,6 +54,7 @@ export interface LayerSource {
   readonly name: string;
   readonly visible: boolean;
   readonly opacity?: number;
+  readonly locked?: boolean;
   readonly cels: readonly (PixelImage | null)[];
 }
 
@@ -142,6 +146,7 @@ export class Document {
       const layer = document.newLayer(cels, source.name);
       layer.visible = source.visible;
       layer.opacity = clampOpacity(source.opacity ?? MAX_LAYER_OPACITY);
+      layer.locked = source.locked ?? false;
       document.layers.push(layer);
     }
     document.activeLayer = document.layers.length - 1;
@@ -163,8 +168,12 @@ export class Document {
 
   // ---- 픽셀 편집 ----
 
-  /** 픽셀 편집 묶음을 시작한다. 이미 진행 중이면 그대로 이어 간다. */
+  /**
+   * 픽셀 편집 묶음을 시작한다. 이미 진행 중이면 그대로 이어 간다.
+   * 지금 레이어가 잠겨 있으면 시작하지 않아, 이어지는 픽셀 편집이 모두 아무 일도 하지 않는다.
+   */
   beginEdit(): void {
+    if (!this.pending && this.layer.locked) return;
     this.pending ??= {
       layerId: this.layer.id,
       frame: this.activeFrame,
@@ -323,6 +332,7 @@ export class Document {
     );
     layer.visible = source.visible;
     layer.opacity = source.opacity;
+    layer.locked = source.locked;
     this.insertLayer(layer, this.activeLayer + 1);
   }
 
@@ -348,22 +358,112 @@ export class Document {
 
   /** 지금 레이어를 위(+1)·아래(-1)로 옮긴다. */
   moveLayer(delta: number): boolean {
-    const from = this.activeLayer;
-    const to = from + delta;
-    if (to < 0 || to >= this.layers.length || this.pending) {
+    return this.moveLayerTo(this.activeLayer, this.activeLayer + delta);
+  }
+
+  /** 레이어를 `to` 자리로 옮기고 그 레이어를 고른다. 레이어 목록 끌기가 쓴다. */
+  moveLayerTo(from: number, to: number): boolean {
+    const count = this.layers.length;
+    if (
+      from === to ||
+      from < 0 ||
+      from >= count ||
+      to < 0 ||
+      to >= count ||
+      this.pending
+    ) {
       return false;
     }
-    const swap = (a: number, b: number) => () => {
-      [this.layers[a], this.layers[b]] = [this.layers[b], this.layers[a]];
+    const previous = this.activeLayer;
+    const move = (a: number, b: number) => {
+      const [layer] = this.layers.splice(a, 1);
+      this.layers.splice(b, 0, layer);
     };
     this.record({
       redo: () => {
-        swap(from, to)();
+        move(from, to);
         this.activeLayer = to;
       },
       undo: () => {
-        swap(from, to)();
-        this.activeLayer = from;
+        move(to, from);
+        this.activeLayer = previous;
+      },
+    });
+    return true;
+  }
+
+  /** 지금 레이어를 바로 아래 레이어와 합칠 수 있는지. 맨 아래거나 둘 중 하나가 잠겼으면 안 된다. */
+  canMergeDown(): boolean {
+    const index = this.activeLayer;
+    return (
+      index > 0 &&
+      !this.layers[index].locked &&
+      !this.layers[index - 1].locked &&
+      !this.pending
+    );
+  }
+
+  /**
+   * 지금 레이어를 바로 아래 레이어에 덮어 합친다(지금 레이어의 불투명도를 픽셀에 적용한다).
+   * 숨긴 레이어도 합친다. 결과는 아래 레이어의 이름·보이기·불투명도를 그대로 갖는다.
+   */
+  mergeDown(): boolean {
+    if (!this.canMergeDown()) return false;
+    const index = this.activeLayer;
+    const upper = this.layers[index];
+    const lower = this.layers[index - 1];
+    const before = [...lower.cels];
+    const after = this.frames.map((_, frame) =>
+      mergeCels(
+        lower.cels[frame],
+        upper.cels[frame],
+        upper.opacity,
+        this.width,
+        this.height,
+      ),
+    );
+    this.record({
+      redo: () => {
+        after.forEach((cel, frame) => (lower.cels[frame] = cel));
+        this.layers.splice(index, 1);
+        this.activeLayer = index - 1;
+      },
+      undo: () => {
+        before.forEach((cel, frame) => (lower.cels[frame] = cel));
+        this.layers.splice(index, 0, upper);
+        this.activeLayer = index;
+      },
+    });
+    return true;
+  }
+
+  /** 모든 레이어를 합칠 수 있는지. 레이어가 하나뿐이거나 잠긴 레이어가 있으면 안 된다. */
+  canFlatten(): boolean {
+    return (
+      this.layers.length > 1 &&
+      this.layers.every((layer) => !layer.locked) &&
+      !this.pending
+    );
+  }
+
+  /** 보이는 레이어를 화면에 보이는 대로 합쳐 레이어 하나로 만든다. 숨긴 레이어는 버린다. */
+  flatten(): boolean {
+    if (!this.canFlatten()) return false;
+    const cels = this.frames.map((_, frame) => {
+      const image = compositeFrame(this, frame);
+      return image.isEmpty() ? null : image;
+    });
+    const flattened = this.newLayer(cels, "Flattened");
+    const before = [...this.layers];
+    const previous = this.activeLayer;
+    this.record({
+      redo: () => {
+        this.layers.splice(0, this.layers.length, flattened);
+        this.activeLayer = 0;
+      },
+      undo: () => {
+        this.layers.splice(0, this.layers.length, ...before);
+        this.activeLayer = previous;
       },
     });
     return true;
@@ -380,6 +480,29 @@ export class Document {
       redo: () => (layer.name = trimmed),
       undo: () => (layer.name = before),
     });
+  }
+
+  /** 잠그기·풀기. 보이기처럼 실행 취소 기록에는 남기지 않는다. */
+  setLayerLocked(index: number, locked: boolean): void {
+    const layer = this.layers[index];
+    if (layer && layer.locked !== locked && !this.pending) {
+      layer.locked = locked;
+      this.revision += 1;
+    }
+  }
+
+  /**
+   * 이 레이어만 보이게 한다. 이미 이것만 보이고 있으면 모두 보이게 되돌린다(눈 단추 Alt+누르기).
+   * 보이기처럼 실행 취소 기록에는 남기지 않는다.
+   */
+  soloLayer(index: number): void {
+    const layer = this.layers[index];
+    if (!layer) return;
+    const alone =
+      layer.visible &&
+      this.layers.every((other) => other === layer || !other.visible);
+    for (const other of this.layers) other.visible = alone || other === layer;
+    this.changed();
   }
 
   /** 보이기·숨기기. Aseprite처럼 실행 취소 기록에는 남기지 않는다. */
@@ -597,6 +720,7 @@ export class Document {
       name: name ?? `Layer ${id}`,
       visible: true,
       opacity: MAX_LAYER_OPACITY,
+      locked: false,
       cels,
     };
   }

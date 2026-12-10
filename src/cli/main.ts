@@ -108,6 +108,9 @@ later ops. With @live a whole apply is one undo step in the app.
   {"op":"renameLayer","layer":0,"name":"body"}
   {"op":"setLayerVisible","layer":1,"visible":false}
   {"op":"setLayerOpacity","layer":1,"opacity":128}   0 to 255
+  {"op":"setLayerLocked","layer":1,"locked":true}   drawing ops on it fail
+  {"op":"mergeDown","layer":2}          into the layer below, using its opacity
+  {"op":"flatten"}                       visible layers into one; hidden dropped
   {"op":"addFrame","copy":false,"duration":120}   after the current frame, selected
   {"op":"deleteFrame","frame":3}
   {"op":"setDuration","frame":"all","duration":100}
@@ -201,6 +204,7 @@ async function commandInfo(args: string[]): Promise<void> {
       name: layer.name,
       visible: layer.visible,
       opacity: layer.opacity,
+      locked: layer.locked,
     })),
     durations: document.frames.map((frame) => frame.duration),
     palette: palette.map(toHex),

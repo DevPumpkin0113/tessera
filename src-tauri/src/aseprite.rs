@@ -210,7 +210,8 @@ fn palette_chunk(palette: &[[u8; 4]]) -> Vec<u8> {
 fn layer_chunk(layer: &SpriteLayer) -> Vec<u8> {
     let mut data = Writer::default();
     let visible = if layer.visible { LAYER_FLAG_VISIBLE } else { 0 };
-    data.u16(visible | LAYER_FLAG_EDITABLE);
+    let editable = if layer.locked { 0 } else { LAYER_FLAG_EDITABLE };
+    data.u16(visible | editable);
     data.u16(LAYER_TYPE_NORMAL);
     data.u16(0); // 자식 단계
     data.u16(0); // 기본 너비·높이(무시되는 값)
@@ -506,6 +507,7 @@ impl Parser {
                     name,
                     visible,
                     opacity,
+                    locked: flags & LAYER_FLAG_EDITABLE == 0,
                 });
             }
             LAYER_TYPE_GROUP => {
@@ -657,6 +659,7 @@ impl Parser {
                 name: "Layer 1".into(),
                 visible: true,
                 opacity: OPAQUE,
+                locked: false,
             });
         }
         let canvas_len = width as usize * height as usize * 4;
@@ -774,11 +777,13 @@ mod tests {
                     name: "Background".into(),
                     visible: true,
                     opacity: OPAQUE,
+                    locked: false,
                 },
                 SpriteLayer {
                     name: "숨긴 레이어".into(),
                     visible: false,
                     opacity: 128,
+                    locked: true,
                 },
             ],
             durations: vec![100, 40],

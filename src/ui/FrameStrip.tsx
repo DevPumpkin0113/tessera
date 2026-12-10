@@ -1,4 +1,3 @@
-import { useEffect, useRef } from "react";
 import {
   IconChevronLeft,
   IconChevronRight,
@@ -11,11 +10,11 @@ import {
 } from "@tabler/icons-react";
 import {
   compositeFrame,
-  type Document,
   MAX_FRAME_DURATION,
   MIN_FRAME_DURATION,
 } from "../core";
 import { BarButton } from "./BarButton";
+import { PixelThumbnail } from "./PixelThumbnail";
 import { NumberField } from "./controls/NumberField";
 import { useContextMenu } from "./useContextMenu";
 import { commandTitle, frameContextMenu } from "./menus";
@@ -121,61 +120,17 @@ export function FrameStrip() {
               openContextMenu(event, frameContextMenu);
             }}
           >
-            <Thumbnail
-              document={document}
-              frame={index}
-              revision={document.revision}
+            {/* 프레임을 합친 그림. 문서 내용이 바뀔 때만 다시 그린다. */}
+            <PixelThumbnail
+              getImage={() => compositeFrame(document, index)}
+              source={document}
+              revision={`${document.revision}|${index}`}
+              size={THUMB_SIZE}
             />
             <span>{index + 1}</span>
           </button>
         ))}
       </div>
     </div>
-  );
-}
-
-/** 프레임을 합친 그림을 작게 그린다. 문서 내용이 바뀔 때(`revision`)만 다시 그린다. */
-function Thumbnail({
-  document,
-  frame,
-  revision,
-}: {
-  document: Document;
-  frame: number;
-  revision: number;
-}) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const canvas = canvasRef.current!;
-    const image = compositeFrame(document, frame);
-    const source = new OffscreenCanvas(image.width, image.height);
-    source
-      .getContext("2d")!
-      .putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
-    const scale = Math.min(
-      canvas.width / image.width,
-      canvas.height / image.height,
-    );
-    const width = Math.max(1, Math.round(image.width * scale));
-    const height = Math.max(1, Math.round(image.height * scale));
-    const context = canvas.getContext("2d")!;
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    context.imageSmoothingEnabled = false;
-    context.drawImage(
-      source,
-      (canvas.width - width) / 2,
-      (canvas.height - height) / 2,
-      width,
-      height,
-    );
-  }, [document, frame, revision]);
-  const size = Math.round(THUMB_SIZE * window.devicePixelRatio);
-  return (
-    <canvas
-      ref={canvasRef}
-      width={size}
-      height={size}
-      style={{ width: THUMB_SIZE, height: THUMB_SIZE }}
-    />
   );
 }

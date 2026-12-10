@@ -68,6 +68,35 @@ export function compositeRect(
   }
 }
 
+/**
+ * 레이어 하나(`upper`, 불투명도 0~255)를 아래 셀 위에 덮은 새 그림. 아래와 합치기가 쓴다.
+ * 둘 다 비었거나 결과가 모두 투명하면 `null`.
+ */
+export function mergeCels(
+  lower: PixelImage | null,
+  upper: PixelImage | null,
+  upperOpacity: number,
+  width: number,
+  height: number,
+): PixelImage | null {
+  if (!upper || upperOpacity <= 0) return lower?.clone() ?? null;
+  const image = lower?.clone() ?? new PixelImage(width, height);
+  const pixel: number[] = [0, 0, 0, 0];
+  const data = image.data;
+  for (let offset = 0; offset < data.length; offset += 4) {
+    pixel[0] = data[offset];
+    pixel[1] = data[offset + 1];
+    pixel[2] = data[offset + 2];
+    pixel[3] = data[offset + 3];
+    blendOver(pixel, upper.data, offset, upperOpacity / 255);
+    data[offset] = pixel[0];
+    data[offset + 1] = pixel[1];
+    data[offset + 2] = pixel[2];
+    data[offset + 3] = pixel[3];
+  }
+  return image.isEmpty() ? null : image;
+}
+
 /** 한 프레임 전체를 합친 그림. */
 export function compositeFrame(
   document: Document,

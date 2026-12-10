@@ -220,6 +220,95 @@ describe("Document layers", () => {
   });
 });
 
+describe("Document layer tools", () => {
+  it("does not paint on a locked layer", () => {
+    const document = Document.blank(2, 2);
+    document.setLayerLocked(0, true);
+    paint(document, [[0, 0]], BLACK);
+    expect(document.activeCel()).toBeNull();
+    expect(document.canUndo()).toBe(false);
+    document.setLayerLocked(0, false);
+    paint(document, [[0, 0]], BLACK);
+    expect(pixel(document, 0, 0)).toEqual(BLACK);
+  });
+
+  it("moves a layer to another place and back on undo", () => {
+    const document = Document.blank(1, 1);
+    document.addLayer();
+    document.addLayer();
+    const names = () => document.layers.map((layer) => layer.name);
+    expect(document.moveLayerTo(2, 0)).toBe(true);
+    expect(names()).toEqual(["Layer 3", "Layer 1", "Layer 2"]);
+    expect(document.activeLayer).toBe(0);
+    document.undo();
+    expect(names()).toEqual(["Layer 1", "Layer 2", "Layer 3"]);
+    expect(document.activeLayer).toBe(2);
+  });
+
+  it("merges a layer down with its opacity and restores both on undo", () => {
+    const document = Document.blank(2, 1);
+    paint(document, [[0, 0]], WHITE);
+    document.addLayer();
+    paint(
+      document,
+      [
+        [0, 0],
+        [1, 0],
+      ],
+      BLACK,
+    );
+    document.setLayerOpacity(1, 0);
+    // 불투명도 0인 레이어는 아래 그림을 바꾸지 않는다.
+    expect(document.mergeDown()).toBe(true);
+    expect(document.layers).toHaveLength(1);
+    expect(pixel(document, 0, 0)).toEqual(WHITE);
+    expect(pixel(document, 1, 0)).toEqual(TRANSPARENT);
+    document.undo();
+    document.setLayerOpacity(1, 255);
+    expect(document.mergeDown()).toBe(true);
+    expect(pixel(document, 0, 0)).toEqual(BLACK);
+    expect(pixel(document, 1, 0)).toEqual(BLACK);
+    document.undo();
+    expect(document.layers).toHaveLength(2);
+    expect(document.cel(0, 0)?.get({ x: 0, y: 0 })).toEqual(WHITE);
+    expect(document.cel(0, 0)?.get({ x: 1, y: 0 })).toEqual(TRANSPARENT);
+  });
+
+  it("does not merge or flatten locked layers", () => {
+    const document = Document.blank(1, 1);
+    document.addLayer();
+    document.setLayerLocked(0, true);
+    expect(document.mergeDown()).toBe(false);
+    expect(document.flatten()).toBe(false);
+    expect(document.layers).toHaveLength(2);
+  });
+
+  it("flattens visible layers and drops hidden ones", () => {
+    const document = Document.blank(2, 1);
+    paint(document, [[0, 0]], WHITE);
+    document.addLayer();
+    paint(document, [[1, 0]], BLACK);
+    document.setLayerVisible(1, false);
+    expect(document.flatten()).toBe(true);
+    expect(document.layers).toHaveLength(1);
+    expect(pixel(document, 0, 0)).toEqual(WHITE);
+    expect(pixel(document, 1, 0)).toEqual(TRANSPARENT);
+    document.undo();
+    expect(document.layers).toHaveLength(2);
+  });
+
+  it("shows only one layer and then all layers again", () => {
+    const document = Document.blank(1, 1);
+    document.addLayer();
+    document.addLayer();
+    const visible = () => document.layers.map((layer) => layer.visible);
+    document.soloLayer(1);
+    expect(visible()).toEqual([false, true, false]);
+    document.soloLayer(1);
+    expect(visible()).toEqual([true, true, true]);
+  });
+});
+
 describe("Document frames", () => {
   it("adds empty frames and duplicates cels", () => {
     const document = Document.blank(2, 2);

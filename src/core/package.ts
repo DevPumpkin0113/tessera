@@ -14,8 +14,13 @@ interface PackageHeader {
   path?: string;
   width: number;
   height: number;
-  /** `opacity`가 없으면(이전 도우미) 불투명으로 본다. */
-  layers: { name: string; visible: boolean; opacity?: number }[];
+  /** `opacity`가 없으면(이전 도우미) 불투명으로, `locked`가 없으면 잠기지 않은 것으로 본다. */
+  layers: {
+    name: string;
+    visible: boolean;
+    opacity?: number;
+    locked?: boolean;
+  }[];
   durations: number[];
   cels: [number, number][];
   palette: [number, number, number, number][];
@@ -49,10 +54,11 @@ export function decodeSpritePackage(bytes: ArrayBuffer): LoadedSprite {
     sprite: {
       width: header.width,
       height: header.height,
-      layers: header.layers.map(({ name, visible, opacity }) => ({
+      layers: header.layers.map(({ name, visible, opacity, locked }) => ({
         name,
         visible,
         opacity: opacity ?? 255,
+        locked: locked ?? false,
       })),
       durations: header.durations,
       cels,
@@ -71,10 +77,11 @@ export function encodeSpritePackage(
     path,
     width: sprite.width,
     height: sprite.height,
-    layers: sprite.layers.map(({ name, visible, opacity }) => ({
+    layers: sprite.layers.map(({ name, visible, opacity, locked }) => ({
       name,
       visible,
       opacity,
+      locked: locked ?? false,
     })),
     durations: [...sprite.durations],
     cels: sprite.cels.map((cel) => [cel.layer, cel.frame]),
