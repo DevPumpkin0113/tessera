@@ -54,6 +54,7 @@ import {
   TRANSPARENT,
 } from "../core";
 import {
+  getLocale,
   LANGUAGES,
   type Language,
   resolveLanguage,
@@ -88,6 +89,7 @@ import {
   type ToolId,
 } from "./tools";
 import { crosshairCursor, ROTATE_CURSOR, toolBadge } from "./cursors";
+import type { PreviewDoc, WindowBounds } from "./previewLink";
 import {
   type CanvasLayout,
   type Point,
@@ -2234,6 +2236,8 @@ export class Editor {
         return { checked: this.onionSkin, enabled: true };
       case "view.filePanel":
         return { checked: this.filePanelVisible, enabled: true };
+      case "view.preview":
+        return { checked: this.previewOpen, enabled: true };
       case "view.stress":
         return { checked: this.stress !== null, enabled: true };
       case "frame.play":
@@ -2349,6 +2353,7 @@ export class Editor {
       "view.tileGrid": () => this.toggleTileGrid(),
       "view.gridSettings": () => this.openGridSettings(),
       "view.onionSkin": () => this.toggleOnionSkin(),
+      "view.preview": () => this.togglePreview(),
       "view.zoomIn": () => this.zoomAtCenter(1),
       "view.zoomOut": () => this.zoomAtCenter(-1),
       "view.fit": () => this.fitToArea(),
@@ -2565,8 +2570,7 @@ export class Editor {
   /** 연 프로젝트. 열지 않았으면 `null`. */
   project: Project | null = null;
 
-  /** 왼쪽 파일 패널이 보인다. 프로젝트가 있어야 뜬다. */
-  /** 프로젝트가 없어도 보인다(폴더 열기 단추만 있는 빈 패널). */
+  /** 왼쪽 파일 패널이 보인다. 프로젝트가 없어도 보인다(폴더 열기 단추만 있는 빈 패널). */
   get filePanelVisible(): boolean {
     return this.appSettings.filePanel;
   }
@@ -2575,6 +2579,91 @@ export class Editor {
     this.appSettings.filePanel = !this.appSettings.filePanel;
     this.notify();
     this.scheduleSettingsSave();
+  }
+
+  // ---- 미리보기 창 ----
+
+  /** 미리보기 창이 떠 있다. 창이 인사(`hello`)하거나 닫힐 때 바뀐다. */
+  previewOpen = false;
+
+  setPreviewOpen(open: boolean): void {
+    if (this.previewOpen === open) return;
+    this.previewOpen = open;
+    this.notify();
+  }
+
+  /** 미리보기 창을 열거나 닫는다. 연 창은 지난번 자리에 뜬다. */
+  togglePreview(): void {
+    if (this.previewOpen) {
+      void platform.closePreviewWindow();
+      this.setPreviewOpen(false);
+      return;
+    }
+    this.setPreviewOpen(true);
+    platform
+      .openPreviewWindow(this.appSettings.previewWindow, () =>
+        this.setPreviewOpen(false),
+      )
+      .catch((error: unknown) => {
+        this.setPreviewOpen(false);
+        void platform.showError(t("preview.title"), String(error));
+      });
+  }
+
+  setPreviewBounds(bounds: WindowBounds): void {
+    this.appSettings.previewWindow = bounds;
+    this.scheduleSettingsSave();
+  }
+
+  setPreviewBackdrop(opacity: number): void {
+    this.appSettings.previewBackdrop = Math.min(
+      100,
+      Math.max(0, Math.round(opacity)),
+    );
+    this.scheduleSettingsSave();
+  }
+
+  /**
+   * 미리보기 창에 보낼 것이 바뀌었는지 가리는 값. 그림(`revision`)·프레임·탭·이름이 같으면 같다.
+   * 획을 긋거나 옮기는 중에는 `revision`이 끝날 때 늘어나므로 화면 갱신 횟수(`version`)로 가린다.
+   */
+  previewKey(allFrames: boolean): string {
+    const document = this.document;
+    const live = this.drag !== null || this.floating !== null;
+    return [
+      this.tab.id,
+      document.revision,
+      document.activeFrame,
+      document.frames.length,
+      this.displayName,
+      getLocale(),
+      allFrames,
+      live ? this.version : "",
+    ].join("|");
+  }
+
+  /** 미리보기 창에 보낼 지금 문서. 떠 있는 픽셀(옮기는 중인 선택)도 합쳐 보인다. */
+  previewMessage(allFrames: boolean): PreviewDoc {
+    const document = this.document;
+    const floating = this.floating ? floatingPixels(this.floating) : null;
+    const frameImage = (frame: number) =>
+      compositeFrame(document, frame, {
+        floating: frame === document.activeFrame ? floating : null,
+      }).data.buffer;
+    return {
+      type: "doc",
+      locale: getLocale(),
+      name: this.displayName,
+      width: document.width,
+      height: document.height,
+      durations: document.frames.map((frame) => frame.duration),
+      activeFrame: document.activeFrame,
+      frame: frameImage(document.activeFrame),
+      backdrop: this.appSettings.previewBackdrop,
+      frames: allFrames
+        ? document.frames.map((_, index) => frameImage(index))
+        : null,
+    };
   }
 
   openFolder(): Promise<void> {

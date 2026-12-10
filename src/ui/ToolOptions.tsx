@@ -5,6 +5,7 @@ import {
   IconGrid4x4,
   IconGridDots,
   IconMinus,
+  IconPictureInPicture,
   IconPlus,
   IconStack2,
   IconX,
@@ -100,6 +101,14 @@ export function ToolOptions() {
         onClick={() => editor.fitToArea()}
       >
         <IconZoomScan size={16} />
+      </BarButton>
+      <div className="separator" />
+      <BarButton
+        title={commandTitle(editor, "view.preview")}
+        active={editor.previewOpen}
+        onClick={() => editor.togglePreview()}
+      >
+        <IconPictureInPicture size={16} />
       </BarButton>
     </div>
   );

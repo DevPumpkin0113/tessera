@@ -1236,3 +1236,79 @@ input {
 .status-stats {
   margin-left: auto;
 }
+
+/* ---- 미리보기 창 ---- */
+
+/* 미리보기 창은 창 자체가 투명하다. 배경은 캔버스가 슬라이더 불투명도로 칠한다. */
+html.preview-window,
+html.preview-window body {
+  background: transparent;
+}
+
+.preview-app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.preview-footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--row-h);
+  flex: none;
+  padding: 0 var(--panel-pad);
+  background: var(--panel);
+  border-top: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.preview-zoom {
+  min-width: 44px;
+}
+
+.preview-backdrop {
+  flex: 1;
+  min-width: 0;
+}
+
+.preview-backdrop-value {
+  min-width: 34px;
+  text-align: right;
+}
+
+.preview-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 4px;
+}
+
+/* 캔버스는 칸 안에 띄워 둔다. 흐름 안에 두면 캔버스 크기가 칸을 다시 늘려 크기가 계속 바뀐다. */
+.preview-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.preview-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.preview-canvas:active {
+  cursor: grabbing;
+}
+
+.preview-waiting {
+  flex: 1;
+  background: var(--canvas-backdrop);
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+}

@@ -74,6 +74,7 @@ const MENU_LAYOUT: MenuLayout = [
       "view.gridSettings",
       "view.onionSkin",
       "view.filePanel",
+      "view.preview",
       "-",
       "view.zoomIn",
       "view.zoomOut",

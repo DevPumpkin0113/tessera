@@ -83,6 +83,7 @@ export const DEFAULT_BINDINGS: Bindings = {
   "view.grid": ["Ctrl+Shift+Quote"],
   "view.tileGrid": ["Ctrl+Quote"],
   "view.onionSkin": ["F3"],
+  "view.preview": ["F7"],
   "view.filePanel": ["Ctrl+Shift+KeyE"],
   // 숫자판 키는 Aseprite 목록에 없지만 겹치는 키가 없어 함께 둔다.
   "view.zoomIn": ["Ctrl+Equal", "Ctrl+Shift+Equal", "Ctrl+NumpadAdd"],

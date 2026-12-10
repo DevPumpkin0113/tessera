@@ -64,6 +64,7 @@ const BASE_COMMANDS = {
   "view.gridSettings": {},
   "view.onionSkin": {},
   "view.filePanel": {},
+  "view.preview": {},
   "view.zoomIn": { repeat: true },
   "view.zoomOut": { repeat: true },
   "view.fit": {},

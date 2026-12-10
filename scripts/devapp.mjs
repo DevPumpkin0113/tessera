@@ -182,7 +182,14 @@ async function pageTarget() {
     const targets = await (
       await fetch(`http://127.0.0.1:${DEBUG_PORT}/json`)
     ).json();
-    return targets.find((t) => t.type === "page") ?? null;
+    // 미리보기 창(`?view=preview`)은 DEVAPP_VIEW=preview일 때만 고른다. 기본은 메인 창이다.
+    const wantPreview = process.env.DEVAPP_VIEW === "preview";
+    return (
+      targets.find(
+        (t) =>
+          t.type === "page" && t.url.includes("view=preview") === wantPreview,
+      ) ?? null
+    );
   } catch {
     return null;
   }
@@ -364,7 +371,7 @@ const [name, ...rest] = process.argv.slice(2);
 const command = COMMANDS[name];
 if (!command) {
   console.error(
-    "usage: devapp start [path] | stop | shot <png> | key <code> [mods] | click x y | drag x1 y1 x2 y2 | wheel x y dy [mods] | eval <js>",
+    "usage: devapp start [path] | stop | shot <png> | key <code> [mods] | click x y | drag x1 y1 x2 y2 | wheel x y dy [mods] | eval <js>  (DEVAPP_VIEW=preview targets the preview window)",
   );
   process.exit(2);
 }

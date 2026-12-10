@@ -25,6 +25,7 @@ import {
   MIN_GRID_CELL,
 } from "./grid";
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE, type TextStyle } from "./text";
+import type { WindowBounds } from "./previewLink";
 
 /** 그리는 도구에서 오른쪽 버튼이 하는 일. */
 export const RIGHT_CLICK_MODES = ["erase", "background", "pan"] as const;
@@ -111,6 +112,10 @@ export interface AppSettings {
   filePanel: boolean;
   /** 마지막으로 연 프로젝트 폴더. 시작할 때 다시 연다. */
   project: string | null;
+  /** 미리보기 창을 마지막에 둔 자리(논리 픽셀). 다음에 열 때 같은 자리에 연다. */
+  previewWindow: WindowBounds | null;
+  /** 미리보기 창 배경의 불투명도(%). 0이면 칠한 픽셀만 보이고 창 뒤가 비친다. */
+  previewBackdrop: number;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -121,6 +126,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   toolsExpanded: false,
   filePanel: true,
   project: null,
+  previewWindow: null,
+  previewBackdrop: 100,
 };
 
 export function defaultSettings(): AppSettings {
@@ -149,6 +156,28 @@ function clamped(min: number, max: number): Reader<number> {
       ? Math.min(max, Math.max(min, Math.round(value)))
       : undefined;
 }
+
+/** 창 크기 한도(논리 픽셀). 모니터 배치가 바뀌어도 터무니없는 값은 받지 않는다. */
+const WINDOW_COORD_LIMIT = 100_000;
+const WINDOW_MIN_SIZE = 100;
+
+const windowBounds: Reader<WindowBounds> = (value) => {
+  if (!isObject(value)) return undefined;
+  const coord = clamped(-WINDOW_COORD_LIMIT, WINDOW_COORD_LIMIT);
+  const size = clamped(WINDOW_MIN_SIZE, WINDOW_COORD_LIMIT);
+  const read = {
+    x: coord(value.x),
+    y: coord(value.y),
+    width: size(value.width),
+    height: size(value.height),
+  };
+  return read.x !== undefined &&
+    read.y !== undefined &&
+    read.width !== undefined &&
+    read.height !== undefined
+    ? (read as WindowBounds)
+    : undefined;
+};
 
 const textStyle: Reader<TextStyle> = (value) => {
   if (!isObject(value)) return undefined;
@@ -272,6 +301,14 @@ export function parseSettings(value: unknown): {
     } else if (key === "project") {
       if (entry === null || typeof entry === "string") settings.project = entry;
       else problems.push("project must be a folder path or null");
+    } else if (key === "previewWindow") {
+      const bounds = entry === null ? null : windowBounds(entry);
+      if (bounds !== undefined) settings.previewWindow = bounds;
+      else problems.push("previewWindow must be {x, y, width, height} or null");
+    } else if (key === "previewBackdrop") {
+      const opacity = clamped(0, 100)(entry);
+      if (opacity !== undefined) settings.previewBackdrop = opacity;
+      else problems.push("previewBackdrop must be a number from 0 to 100");
     } else if (key === "toolsExpanded") {
       const expanded = bool(entry);
       if (expanded !== undefined) settings.toolsExpanded = expanded;

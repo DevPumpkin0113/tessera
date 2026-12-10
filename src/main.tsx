@@ -8,6 +8,8 @@ import {
   type StartupOptions,
 } from "./editor/platform";
 import { App } from "./ui/App";
+import { PreviewApp } from "./ui/PreviewApp";
+import { startPreviewLink } from "./editor/previewLink";
 import "./styles.css";
 
 const DEFAULT_OPTIONS: StartupOptions = {
@@ -25,6 +27,17 @@ window.addEventListener("contextmenu", (event) => event.preventDefault(), {
   capture: true,
 });
 
+/** 미리보기 창(`?view=preview`)은 편집기 없이 메인 창이 보낸 그림만 그린다. */
+function startPreview() {
+  // 창 자체가 투명하므로 페이지 배경도 비운다(styles.css `.preview-window`).
+  document.documentElement.classList.add("preview-window");
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <PreviewApp />
+    </StrictMode>,
+  );
+}
+
 async function start() {
   let options = DEFAULT_OPTIONS;
   try {
@@ -38,6 +51,7 @@ async function start() {
   void editor.loadSettings().then(() => editor.startProject(options.open));
   void editor.checkForUpdate();
   void startLive(editor);
+  startPreviewLink(editor);
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <App editor={editor} />
@@ -45,4 +59,8 @@ async function start() {
   );
 }
 
-void start();
+if (new URLSearchParams(window.location.search).get("view") === "preview") {
+  startPreview();
+} else {
+  void start();
+}

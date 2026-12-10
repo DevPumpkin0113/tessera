@@ -3,9 +3,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { homeDir, join } from "@tauri-apps/api/path";
+import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
 import { t } from "../i18n";
+import type { WindowBounds } from "./previewLink";
 import {
   decodeSpritePackage,
   encodeSpritePackage,
@@ -390,4 +392,83 @@ export function onCloseRequested(
       await appWindow.destroy();
     }
   });
+}
+
+const PREVIEW_LABEL = "preview";
+/** 처음 여는 미리보기 창 크기(논리 픽셀). */
+const PREVIEW_DEFAULT_SIZE = 360;
+const PREVIEW_MIN_SIZE = 160;
+
+/**
+ * 미리보기 창을 연다. 이미 떠 있으면 앞으로 가져온다. `onClosed`는 창이 닫힐 때 부른다.
+ * 미리보기 창은 같은 화면 코드를 `?view=preview`로 띄운 것이다(`main.tsx`).
+ */
+export async function openPreviewWindow(
+  bounds: WindowBounds | null,
+  onClosed: () => void,
+): Promise<void> {
+  const existing = await WebviewWindow.getByLabel(PREVIEW_LABEL);
+  if (existing) {
+    await existing.setFocus();
+    return;
+  }
+  const preview = new WebviewWindow(PREVIEW_LABEL, {
+    url: "index.html?view=preview",
+    title: t("preview.title"),
+    decorations: false,
+    width: bounds?.width ?? PREVIEW_DEFAULT_SIZE,
+    height: bounds?.height ?? PREVIEW_DEFAULT_SIZE,
+    ...(bounds ? { x: bounds.x, y: bounds.y } : { center: true }),
+    minWidth: PREVIEW_MIN_SIZE,
+    minHeight: PREVIEW_MIN_SIZE,
+    // 배경 불투명도를 낮추면 창 뒤가 비친다(PreviewApp).
+    transparent: true,
+    dragDropEnabled: false,
+  });
+  await new Promise<void>((resolve, reject) => {
+    void preview.once("tauri://created", () => resolve());
+    void preview.once("tauri://error", (event) =>
+      reject(new Error(String(event.payload))),
+    );
+  });
+  void preview.once("tauri://destroyed", onClosed);
+}
+
+export async function closePreviewWindow(): Promise<void> {
+  await (await WebviewWindow.getByLabel(PREVIEW_LABEL))?.close();
+}
+
+/** 이 창(미리보기 창)을 옮기거나 크기를 바꿀 때마다 논리 픽셀 자리를 알린다. 해제 함수를 돌려준다. */
+export function watchWindowBounds(
+  onChange: (bounds: WindowBounds) => void,
+): () => void {
+  const appWindow = getCurrentWindow();
+  const stops: (() => void)[] = [];
+  let disposed = false;
+  const report = async () => {
+    const [position, size, scale] = await Promise.all([
+      appWindow.outerPosition(),
+      appWindow.innerSize(),
+      appWindow.scaleFactor(),
+    ]);
+    if (disposed) return;
+    onChange({
+      x: Math.round(position.x / scale),
+      y: Math.round(position.y / scale),
+      width: Math.round(size.width / scale),
+      height: Math.round(size.height / scale),
+    });
+  };
+  for (const watch of [appWindow.onMoved, appWindow.onResized]) {
+    void watch
+      .call(appWindow, () => void report())
+      .then((unlisten) => {
+        if (disposed) unlisten();
+        else stops.push(unlisten);
+      });
+  }
+  return () => {
+    disposed = true;
+    stops.forEach((stop) => stop());
+  };
 }

@@ -7,6 +7,16 @@ import {
 } from "./settings";
 
 describe("settings", () => {
+  it("reads the preview window bounds and rejects broken ones", () => {
+    const bounds = { x: -1200, y: 40, width: 360, height: 300 };
+    expect(
+      parseSettings({ previewWindow: bounds }).settings.previewWindow,
+    ).toEqual(bounds);
+    const broken = parseSettings({ previewWindow: { x: 1, y: 2 } });
+    expect(broken.settings.previewWindow).toBeNull();
+    expect(broken.problems).toHaveLength(1);
+  });
+
   it("defaults right-click to erase", () => {
     expect(DEFAULT_SETTINGS.rightClick).toBe("erase");
   });

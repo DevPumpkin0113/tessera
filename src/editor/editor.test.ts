@@ -85,6 +85,32 @@ describe("Editor.cursor", () => {
   });
 });
 
+describe("Editor preview", () => {
+  it("sends the merged frame and every frame only when asked", () => {
+    const editor = pencilEditor();
+    editor.addFrame();
+    const single = editor.previewMessage(false);
+    expect(single.durations).toHaveLength(2);
+    expect(single.activeFrame).toBe(1);
+    expect(single.frame.byteLength).toBe(16 * 16 * 4);
+    expect(single.frames).toBeNull();
+    expect(editor.previewMessage(true).frames).toHaveLength(2);
+    expect(single.backdrop).toBe(100);
+    editor.setPreviewBackdrop(140);
+    expect(editor.previewMessage(false).backdrop).toBe(100);
+    editor.setPreviewBackdrop(30);
+    expect(editor.previewMessage(false).backdrop).toBe(30);
+  });
+
+  it("changes the preview key only when something visible changes", () => {
+    const editor = pencilEditor();
+    const before = editor.previewKey(false);
+    expect(editor.previewKey(false)).toBe(before);
+    editor.addFrame();
+    expect(editor.previewKey(false)).not.toBe(before);
+  });
+});
+
 describe("Editor.wheel", () => {
   it("changes the brush size with Ctrl, growing when rolled up", () => {
     const editor = pencilEditor();

@@ -197,6 +197,12 @@ pub fn run() {
             watch_folder,
             file_stamp
         ])
+        // 메인 창이 닫히면 미리보기 창이 남아 있어도 앱을 끝낸다(저장 확인은 메인 창이 이미 거쳤다).
+        .on_window_event(|window, event| {
+            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
+                window.app_handle().exit(0);
+            }
+        })
         .build(tauri::generate_context!())
         .expect("error while building tessera")
         .run(|app, event| {
