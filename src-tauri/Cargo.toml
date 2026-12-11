@@ -2,6 +2,7 @@
 name = "tessera"
 version = "0.1.0"
 description = "Personal pixel art editor"
+license = "MIT"
 edition = "2024"
 # 파일 도우미(`src/bin/tessera-io.rs`)와 구분해 `cargo run`·`tauri`가 앱을 실행하게 한다.
 default-run = "tessera"

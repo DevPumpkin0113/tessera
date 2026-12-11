@@ -2,6 +2,7 @@
   "name": "tessera",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "bin": {
     "tessera": "bin/tessera.js"

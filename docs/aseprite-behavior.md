@@ -3,9 +3,9 @@
 근거는 두 가지다. 소스 코드(`src/`)와 바이너리는 보지 않았다(`AGENTS.md`의 Aseprite 참고 방침).
 
 - 실제 실행 관찰: 아래 "메뉴 구성"부터 "확인한 동작"까지.
-- 기능 정의 파일: Aseprite 저장소 `data/gui.xml`, `data/pref.xml`, `data/strings/en.ini`(커밋 `83d394b`, 2026-12-04, `C:/github-reference/aseprite`). "기능 정의 파일에서 확인한 내용" 절.
+- 기능 정의 파일: Aseprite 저장소 `data/gui.xml`, `data/pref.xml`, `data/strings/en.ini`(커밋 `83d394b`, 2026-12-04). "기능 정의 파일에서 확인한 내용" 절.
 
-- 관찰: 2026-12-09, Aseprite v1.3.14.2-dev(`C:/dev-tools/aseprite`), Windows 11
+- 관찰: 2026-12-09, Aseprite v1.3.14.2-dev, Windows 11
 - 설치된 확장(PixelLab) 메뉴와 패널은 Aseprite 기본 기능이 아니라서 뺐다.
 - "이 PC 설정"이라고 적은 값은 사용자가 바꾼 설정일 수 있어 공장 기본값으로 단정하지 않는다.
 
