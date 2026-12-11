@@ -12,6 +12,7 @@ tessera is an independent project. It is not affiliated with or endorsed by Asep
 - Selection transforms (flip, rotate, scale), layers (lock, reorder, merge, flatten), frames with thumbnails, playback and onion skin
 - HSV color picker and palette editing, pixel grid and tile grid (square and isometric)
 - `.aseprite` open and save, PNG open and export
+- Copy and paste images with other apps, paste as a new sprite, drop image files onto the canvas
 - Folder projects with a file panel and tabs, reloads files changed outside the app
 - Floating preview window, pen and touch input (two-finger pan and zoom)
 - `tessera` CLI for agents: edit ops in JSON, previews, sprite sheet export, text dumps, and live editing of the document open in the app (`@live`)

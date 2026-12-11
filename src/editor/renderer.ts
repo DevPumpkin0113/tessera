@@ -134,7 +134,11 @@ export class CanvasRenderer {
   /** 문서가 바뀌었으면 합성 캔버스를 새로 만들고, 아니면 바뀐 영역만 다시 합쳐 올린다. */
   private syncSprite(document: Document, options: PaintOptions): number {
     let dirty = document.takeDirty();
-    if (document !== this.document) {
+    if (
+      document !== this.document ||
+      this.sprite?.width !== document.width ||
+      this.sprite.height !== document.height
+    ) {
       this.document = document;
       this.sprite = createCanvas(document.width, document.height);
       this.spriteContext = this.sprite.getContext("2d")!;

@@ -1,4 +1,5 @@
 mod aseprite;
+mod clipboard;
 mod dev_build;
 mod file;
 pub mod io_tool;
@@ -28,11 +29,40 @@ fn startup_options() -> Result<StartupOptions, String> {
 #[tauri::command]
 fn load_image(path: PathBuf) -> Result<Response, String> {
     let image = file::load_image(&path).map_err(|error| error.to_string())?;
+    Ok(Response::new(image_bytes(&image)))
+}
+
+fn image_bytes(image: &file::RgbaImage) -> Vec<u8> {
     let mut bytes = Vec::with_capacity(8 + image.rgba.len());
     bytes.extend_from_slice(&image.width.to_le_bytes());
     bytes.extend_from_slice(&image.height.to_le_bytes());
     bytes.extend_from_slice(&image.rgba);
-    Ok(Response::new(bytes))
+    bytes
+}
+
+/// 시스템 클립보드의 그림을 `load_image`와 같은 모양으로 돌려준다. 그림이 없으면 빈 바이트.
+// 클립보드는 메인 스레드에서 다루면 막힐 수 있어(플러그인 문서) async 명령으로 다른 스레드에서 돈다.
+#[tauri::command]
+async fn read_clipboard_image() -> Result<Response, String> {
+    let image = clipboard::read_image()?;
+    Ok(Response::new(
+        image.as_ref().map(image_bytes).unwrap_or_default(),
+    ))
+}
+
+/// 본문: `[너비 u32][높이 u32][RGBA 바이트]`. 시스템 클립보드에 그림으로 올린다.
+#[tauri::command]
+async fn write_clipboard_image(request: Request<'_>) -> Result<(), String> {
+    let InvokeBody::Raw(body) = request.body() else {
+        return Err("write_clipboard_image expects raw bytes".into());
+    };
+    let field = |index: usize| -> Result<u32, String> {
+        let bytes = body
+            .get(index * 4..index * 4 + 4)
+            .ok_or("malformed image")?;
+        Ok(u32::from_le_bytes(bytes.try_into().expect("4-byte field")))
+    };
+    clipboard::write_image(field(0)?, field(1)?, &body[8..])
 }
 
 /// 본문: `[경로 길이 u32][너비 u32][높이 u32][경로 UTF-8][RGBA 바이트]`.
@@ -205,6 +235,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             startup_options,
             load_image,
+            read_clipboard_image,
+            write_clipboard_image,
             save_png,
             load_sprite,
             save_sprite,

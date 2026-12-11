@@ -50,6 +50,7 @@ const MENU_LAYOUT: MenuLayout = [
       "edit.cut",
       "edit.copy",
       "edit.paste",
+      "edit.pasteAsNewSprite",
       "edit.delete",
       "-",
       "edit.selectAll",

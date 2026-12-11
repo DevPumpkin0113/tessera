@@ -151,6 +151,32 @@ describe("Document", () => {
   });
 });
 
+describe("Document canvas size", () => {
+  it("resizes every cel and undoes in one step", () => {
+    const document = Document.blank(2, 2);
+    paint(document, [[1, 1]], BLACK);
+    document.addLayer();
+    document.selection = Mask.rect(2, 2, { x: 0, y: 0, width: 1, height: 1 });
+    expect(document.resizeCanvas(4, 3)).toBe(true);
+    expect([document.width, document.height]).toEqual([4, 3]);
+    expect(document.selection).toBeNull();
+    const cel = document.layers[0].cels[0]!;
+    expect([cel.width, cel.height]).toEqual([4, 3]);
+    expect(cel.get({ x: 1, y: 1 })).toEqual(BLACK);
+    document.undo();
+    expect([document.width, document.height]).toEqual([2, 2]);
+    expect(document.layers[0].cels[0]!.width).toBe(2);
+    document.redo();
+    expect(document.layers[0].cels[0]!.width).toBe(4);
+  });
+
+  it("ignores the same size", () => {
+    const document = Document.blank(2, 2);
+    expect(document.resizeCanvas(2, 2)).toBe(false);
+    expect(document.canUndo()).toBe(false);
+  });
+});
+
 describe("Document layers", () => {
   it("adds a layer above the active one and undoes it", () => {
     const document = Document.blank(2, 2);

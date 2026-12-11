@@ -27,6 +27,7 @@ import {
   type FloatingPixels,
   isValidSize,
   linePoints,
+  PixelImage,
   Mask,
   placeMask,
   pointsMask,
@@ -1079,16 +1080,19 @@ export class Editor {
     this.notify();
   }
 
+  /** 고른 픽셀을 tessera 클립보드에 담고, 다른 프로그램에서도 붙여 넣게 시스템 클립보드에도 올린다. */
   copy(): void {
-    if (this.floating) {
-      this.clipboard = {
-        ...floatingPixels(this.floating),
-        image: this.floating.current.image.clone(),
-      };
-      return;
-    }
-    this.clipboard =
-      copyPixels(this.document, this.selectionOrAll()) ?? this.clipboard;
+    const copied = this.floating
+      ? {
+          ...floatingPixels(this.floating),
+          image: this.floating.current.image.clone(),
+        }
+      : copyPixels(this.document, this.selectionOrAll());
+    if (!copied) return;
+    this.clipboard = copied;
+    platform.writeClipboardImage(copied.image).catch(() => {
+      this.showNotice(t("notice.clipboardWriteFailed"), { warning: true });
+    });
   }
 
   cut(): void {
@@ -1096,16 +1100,135 @@ export class Editor {
     this.deleteSelection();
   }
 
-  /** 클립보드 그림을 원래 자리에 떠 있는 픽셀로 붙여 넣는다. 사각형 선택 도구로 바꿔 바로 옮길 수 있게 한다. */
-  paste(): void {
+  /**
+   * 클립보드 그림을 떠 있는 픽셀로 붙여 넣는다. 사각형 선택 도구로 바꿔 바로 옮길 수 있게 한다.
+   * 다른 프로그램에서 복사한 그림이면 보이는 곳 가운데에, tessera에서 복사한 그림이면 원래 자리에 놓는다.
+   */
+  async paste(): Promise<void> {
+    if (this.refuseLocked()) return;
+    const tab = this.tab;
+    const external = await this.readExternalImage();
+    if (tab !== this.tab) return;
+    if (external) {
+      await this.pasteImage(external, null);
+      return;
+    }
     const clipboard = this.clipboard;
-    if (!clipboard || this.refuseLocked()) {
+    if (!clipboard) {
+      this.showNotice(t("notice.clipboardEmpty"));
       return;
     }
     this.prepareEdit();
     this.startFloating({ ...clipboard, image: clipboard.image.clone() });
     this.tool = "select";
     this.notify();
+  }
+
+  /** 클립보드 그림으로 새 문서 탭을 만든다. */
+  async pasteAsNewSprite(): Promise<void> {
+    const image =
+      (await this.readExternalImage()) ?? this.clipboard?.image.clone();
+    if (!image) {
+      this.showNotice(t("notice.clipboardEmpty"));
+      return;
+    }
+    this.prepareEdit();
+    this.openDocument(
+      Document.fromImage(image),
+      null,
+      new Palette(this.palette.colors),
+    );
+  }
+
+  /**
+   * 시스템 클립보드의 그림. tessera에서 복사해 올린 그림과 같으면 `null`이다.
+   * 그때는 원래 자리를 아는 tessera 클립보드를 쓴다.
+   */
+  private async readExternalImage(): Promise<PixelImage | null> {
+    let image: PixelImage | null;
+    try {
+      image = await platform.readClipboardImage();
+    } catch {
+      this.showNotice(t("notice.clipboardReadFailed"), { warning: true });
+      return null;
+    }
+    const own = this.clipboard?.image;
+    return image && !(own && sameImage(own, image)) ? image : null;
+  }
+
+  /**
+   * 바깥 그림을 떠 있는 픽셀로 놓는다. 캔버스보다 크면 캔버스를 키울지 묻는다.
+   * `at`이 있으면 그 픽셀을 가운데로, 없으면 보이는 곳 가운데에 놓는다.
+   */
+  private async pasteImage(
+    image: PixelImage,
+    at: PixelPos | null,
+  ): Promise<void> {
+    const tab = this.tab;
+    if (
+      (image.width > this.document.width ||
+        image.height > this.document.height) &&
+      (await platform.askEnlargeCanvas(image.width, image.height))
+    ) {
+      if (tab !== this.tab) return;
+      this.prepareEdit();
+      this.document.resizeCanvas(
+        Math.max(image.width, this.document.width),
+        Math.max(image.height, this.document.height),
+      );
+    }
+    if (tab !== this.tab || this.refuseLocked()) return;
+    this.prepareEdit();
+    this.startFloating({ image, ...this.pasteOrigin(image, at) });
+    this.tool = "select";
+    this.notify();
+  }
+
+  /** 붙여 넣을 그림의 왼쪽 위. 가운데를 `at`(없으면 보이는 곳 가운데)에 맞추고 캔버스 안으로 당긴다. */
+  private pasteOrigin(image: PixelImage, at: PixelPos | null): PixelPos {
+    const { width, height } = this.document;
+    const visible = this.currentLayout().visiblePixels() ?? {
+      x: 0,
+      y: 0,
+      width,
+      height,
+    };
+    const center = at ?? {
+      x: visible.x + visible.width / 2,
+      y: visible.y + visible.height / 2,
+    };
+    const place = (middle: number, size: number, canvas: number) =>
+      Math.min(
+        Math.max(Math.round(middle - size / 2), 0),
+        Math.max(canvas - size, 0),
+      );
+    return {
+      x: place(center.x, image.width, width),
+      y: place(center.y, image.height, height),
+    };
+  }
+
+  /**
+   * 끌어다 놓은 파일. 그림 파일 하나를 캔버스에 놓으면 지금 문서에 붙여 넣고,
+   * 그 밖에는 열 수 있는 파일을 탭으로 연다. `canvasPoint`는 캔버스 요소 안 위치(밖이면 `null`).
+   */
+  async dropFiles(paths: string[], canvasPoint: Point | null): Promise<void> {
+    const openable = paths.filter((path) => platform.isOpenablePath(path));
+    const [only] = openable;
+    if (canvasPoint && openable.length === 1 && !platform.isSpritePath(only)) {
+      let image: PixelImage;
+      try {
+        image = await platform.loadImage(only);
+      } catch (error) {
+        await platform.showError(t("error.open"), `${only}\n${error}`);
+        return;
+      }
+      await this.pasteImage(image, this.currentLayout().pixelAt(canvasPoint));
+      return;
+    }
+    for (const path of openable) {
+      await this.withBusy(() => this.openPath(path));
+    }
   }
 
   /** 선택 영역(없으면 셀 전체)을 지운다. 떠 있는 픽셀은 버린다. */
@@ -2329,8 +2452,6 @@ export class Editor {
         return { enabled: this.canUndo };
       case "edit.redo":
         return { enabled: this.canRedo };
-      case "edit.paste":
-        return { enabled: this.clipboard !== null };
       case "edit.deselect":
         return { enabled: this.hasSelection };
       case "edit.apply":
@@ -2449,7 +2570,8 @@ export class Editor {
       "edit.redo": () => this.redo(),
       "edit.cut": () => this.cut(),
       "edit.copy": () => this.copy(),
-      "edit.paste": () => this.paste(),
+      "edit.paste": () => void this.paste(),
+      "edit.pasteAsNewSprite": () => void this.pasteAsNewSprite(),
       "edit.delete": () => this.deleteSelection(),
       "edit.selectAll": () => this.selectAll(),
       "edit.deselect": () => this.deselect(),
@@ -3213,6 +3335,12 @@ function samePalette(a: readonly Rgba[], b: readonly Rgba[]): boolean {
 
 /** 두 모서리 픽셀(포함)을 잇는 사각형. */
 /** 떠 있는 픽셀을 합성·내려놓기에 쓰는 모양으로. */
+/** 크기와 픽셀이 모두 같은지. */
+function sameImage(a: PixelImage, b: PixelImage): boolean {
+  if (a.width !== b.width || a.height !== b.height) return false;
+  return a.data.every((value, index) => value === b.data[index]);
+}
+
 function floatingPixels(floating: Floating): FloatingPixels {
   const { rect, current } = floating;
   // 돌리면 그림이 커지므로 가운데를 `rect` 가운데에 맞춘다.

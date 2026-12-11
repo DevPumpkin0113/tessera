@@ -19,6 +19,8 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-clipboard-manager = "2"
+# 그림 클립보드(`clipboard.rs`). 클립보드 플러그인이 쓰는 것과 같은 버전이라 따로 빌드되지 않는다.
+arboard = "3.7"
 serde = { version = "1", features = ["derive"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 flate2 = "1"

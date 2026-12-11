@@ -3720,6 +3720,7 @@ dependencies = [
 name = "tessera"
 version = "0.1.0"
 dependencies = [
+ "arboard",
  "aseprite-loader",
  "flate2",
  "image",

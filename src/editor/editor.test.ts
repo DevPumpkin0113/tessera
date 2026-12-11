@@ -14,6 +14,12 @@ vi.mock("./platform", async (importOriginal) => {
     askReload: vi.fn(() => Promise.resolve(reloadAnswer)),
     fileStamp: vi.fn(() => Promise.resolve(diskStamp)),
     loadImage: vi.fn(() => Promise.resolve(new PixelImage(3, 3))),
+    readClipboardImage: vi.fn(() => Promise.resolve(systemClipboard)),
+    writeClipboardImage: vi.fn((image: PixelImage) => {
+      systemClipboard = image.clone();
+      return Promise.resolve();
+    }),
+    askEnlargeCanvas: vi.fn(() => Promise.resolve(enlargeAnswer)),
     renamePath: vi.fn(resolved),
     trashPath: vi.fn(resolved),
     confirmTrash: vi.fn(() => Promise.resolve(true)),
@@ -25,6 +31,9 @@ vi.mock("./platform", async (importOriginal) => {
 });
 
 let reloadAnswer = false;
+/** 시스템 클립보드 흉내. */
+let systemClipboard: PixelImage | null = null;
+let enlargeAnswer = true;
 let diskStamp: string | null = "1";
 let folderChanged: (paths: string[]) => void = () => {};
 
@@ -380,5 +389,77 @@ describe("Editor external file changes", () => {
     vi.mocked(platform.fileStamp).mockClear();
     await change("C:/art/a.png");
     expect(platform.askReload).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Editor clipboard images", () => {
+  const RED = { r: 255, g: 0, b: 0, a: 255 };
+
+  function filled(width: number, height: number): PixelImage {
+    const image = new PixelImage(width, height);
+    for (let index = 0; index < width * height; index++) {
+      image.setAt(index, RED);
+    }
+    return image;
+  }
+
+  function freshEditor() {
+    systemClipboard = null;
+    return pencilEditor();
+  }
+
+  it("pastes an image from another app in the middle of the canvas", async () => {
+    const editor = freshEditor();
+    // 캔버스 전체가 보이는 화면.
+    editor.setArea({ width: 200, height: 200, scale: 1 });
+    systemClipboard = filled(4, 2);
+    await editor.paste();
+    expect(editor.hasFloating).toBe(true);
+    editor.commitFloating();
+    expect(editor.document.activeCel()?.get({ x: 6, y: 7 })).toEqual(RED);
+    expect(editor.document.activeCel()?.get({ x: 5, y: 7 })?.a).toBe(0);
+  });
+
+  it("pastes its own copy back in place", async () => {
+    const editor = freshEditor();
+    editor.document.beginEdit();
+    editor.document.setPixel({ x: 1, y: 1 }, RED);
+    editor.document.endEdit();
+    editor.copy();
+    expect(platform.writeClipboardImage).toHaveBeenCalled();
+    await editor.paste();
+    editor.nudge(1, 0);
+    editor.commitFloating();
+    expect(editor.document.activeCel()?.get({ x: 2, y: 1 })).toEqual(RED);
+  });
+
+  it("asks to enlarge the canvas for a larger image", async () => {
+    const editor = freshEditor();
+    systemClipboard = filled(20, 18);
+    enlargeAnswer = true;
+    await editor.paste();
+    expect([editor.document.width, editor.document.height]).toEqual([20, 18]);
+
+    const keep = freshEditor();
+    systemClipboard = filled(20, 18);
+    enlargeAnswer = false;
+    await keep.paste();
+    expect([keep.document.width, keep.document.height]).toEqual([16, 16]);
+    expect(keep.hasFloating).toBe(true);
+  });
+
+  it("opens the clipboard image as a new sprite", async () => {
+    const editor = freshEditor();
+    systemClipboard = filled(5, 3);
+    await editor.pasteAsNewSprite();
+    expect([editor.document.width, editor.document.height]).toEqual([5, 3]);
+  });
+
+  it("pastes a dropped image file where it lands on the canvas", async () => {
+    const editor = freshEditor();
+    vi.mocked(platform.loadImage).mockResolvedValueOnce(filled(2, 2));
+    await editor.dropFiles(["C:/art/dot.png"], { x: 0, y: 0 });
+    expect(editor.hasFloating).toBe(true);
+    expect(editor.tabs).toHaveLength(1);
   });
 });

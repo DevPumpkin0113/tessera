@@ -11,6 +11,17 @@ describe("PixelImage", () => {
     expect(image.positionOf(index)).toEqual({ x: 3, y: 2 });
   });
 
+  it("resizes from the top-left corner", () => {
+    const image = new PixelImage(2, 2);
+    image.setAt(image.indexOf({ x: 1, y: 1 }), BLACK);
+    const larger = image.resized(3, 4);
+    expect([larger.width, larger.height]).toEqual([3, 4]);
+    expect(larger.get({ x: 1, y: 1 })).toEqual(BLACK);
+    expect(larger.get({ x: 2, y: 3 })?.a).toBe(0);
+    const smaller = larger.resized(1, 1);
+    expect(smaller.isEmpty()).toBe(true);
+  });
+
   it("keeps given rgba bytes", () => {
     const bytes = new Uint8ClampedArray(2 * 3 * 4).map((_, i) => i);
     const image = new PixelImage(2, 3, bytes);

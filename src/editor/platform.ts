@@ -4,6 +4,7 @@ import { writeText } from "@tauri-apps/plugin-clipboard-manager";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { homeDir, join } from "@tauri-apps/api/path";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
@@ -226,7 +227,11 @@ export function fileName(path: string): string {
 }
 
 export async function loadImage(path: string): Promise<PixelImage> {
-  const bytes = await invoke<ArrayBuffer>("load_image", { path });
+  return decodeImage(await invoke<ArrayBuffer>("load_image", { path }));
+}
+
+/** `[너비 u32][높이 u32][RGBA]` 응답을 그림으로 바꾼다. */
+function decodeImage(bytes: ArrayBuffer): PixelImage {
   const view = new DataView(bytes);
   const width = view.getUint32(0, true);
   const height = view.getUint32(4, true);
@@ -235,6 +240,56 @@ export async function loadImage(path: string): Promise<PixelImage> {
     height,
     new Uint8ClampedArray(bytes.slice(IMAGE_HEADER_BYTES)),
   );
+}
+
+/** 시스템 클립보드의 그림. 그림이 없으면 `null`. */
+export async function readClipboardImage(): Promise<PixelImage | null> {
+  const bytes = await invoke<ArrayBuffer>("read_clipboard_image");
+  return bytes.byteLength === 0 ? null : decodeImage(bytes);
+}
+
+/** 그림을 시스템 클립보드에 올려 다른 프로그램에 붙여 넣을 수 있게 한다. */
+export async function writeClipboardImage(image: PixelImage): Promise<void> {
+  const body = new Uint8Array(IMAGE_HEADER_BYTES + image.data.length);
+  const view = new DataView(body.buffer);
+  view.setUint32(0, image.width, true);
+  view.setUint32(4, image.height, true);
+  body.set(image.data, IMAGE_HEADER_BYTES);
+  await invoke("write_clipboard_image", body);
+}
+
+/** 창에 파일을 끌어다 놓았을 때. `point`는 창 안 CSS 픽셀 위치다. */
+export interface FileDrop {
+  paths: string[];
+  point: { x: number; y: number };
+}
+
+/** 파일을 끌어다 놓는 것을 듣는다. 돌려준 함수로 그만 듣는다. */
+export async function onFileDrop(
+  handler: (drop: FileDrop) => void,
+): Promise<() => void> {
+  return getCurrentWebview().onDragDropEvent((event) => {
+    if (event.payload.type !== "drop") return;
+    const scale = window.devicePixelRatio;
+    const { x, y } = event.payload.position;
+    handler({
+      paths: event.payload.paths,
+      point: { x: x / scale, y: y / scale },
+    });
+  });
+}
+
+/** 붙여 넣을 그림이 캔버스보다 클 때 캔버스를 키울지 묻는다. */
+export function askEnlargeCanvas(
+  width: number,
+  height: number,
+): Promise<boolean> {
+  return ask(t("dialog.enlargeCanvasBody", { width, height }), {
+    title: t("dialog.enlargeCanvasTitle"),
+    kind: "info",
+    okLabel: t("dialog.enlargeCanvas"),
+    cancelLabel: t("dialog.keepCanvasSize"),
+  });
 }
 
 export async function savePng(path: string, image: PixelImage): Promise<void> {

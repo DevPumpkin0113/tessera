@@ -81,6 +81,17 @@ export class PixelImage {
     return new PixelImage(this.width, this.height, this.data.slice());
   }
 
+  /** 왼쪽 위를 맞춰 크기를 바꾼 사본. 늘어난 곳은 투명하고 넘치는 곳은 잘린다. */
+  resized(width: number, height: number): PixelImage {
+    const result = new PixelImage(width, height);
+    const rowBytes = Math.min(width, this.width) * 4;
+    for (let y = 0; y < Math.min(height, this.height); y++) {
+      const from = y * this.width * 4;
+      result.data.set(this.data.subarray(from, from + rowBytes), y * width * 4);
+    }
+    return result;
+  }
+
   /** 모든 픽셀이 투명한지. */
   isEmpty(): boolean {
     for (let offset = 3; offset < this.data.length; offset += 4) {

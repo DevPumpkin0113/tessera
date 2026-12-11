@@ -26,6 +26,7 @@ export const ko: Messages = {
   "command.edit.cut": "잘라내기",
   "command.edit.copy": "복사",
   "command.edit.paste": "붙여넣기",
+  "command.edit.pasteAsNewSprite": "새 그림으로 붙여넣기",
   "command.edit.delete": "지우기",
   "command.edit.selectAll": "모두 선택",
   "command.edit.deselect": "선택 해제",
@@ -199,6 +200,9 @@ export const ko: Messages = {
   "notice.paletteAdded": "{color}을(를) 팔레트 #{index}에 추가했습니다",
   "notice.paletteExists": "{color}은(는) 이미 팔레트에 있습니다(#{index})",
   "notice.paletteFull": "팔레트가 가득 찼습니다({max}색)",
+  "notice.clipboardEmpty": "클립보드에 그림이 없습니다",
+  "notice.clipboardReadFailed": "클립보드를 읽지 못했습니다",
+  "notice.clipboardWriteFailed": "시스템 클립보드에 복사하지 못했습니다",
   "notice.agentEdited": "에이전트가 편집 명령 {count}개를 적용했습니다",
 
   "dialog.save": "저장",
@@ -209,6 +213,11 @@ export const ko: Messages = {
   "dialog.pngTitle": "PNG로 저장할까요?",
   "dialog.pngBody":
     "PNG에는 지금 프레임의 보이는 레이어를 합친 그림만 남습니다. 다른 레이어와 프레임은 저장되지 않습니다.",
+  "dialog.enlargeCanvasTitle": "캔버스를 키울까요?",
+  "dialog.enlargeCanvasBody":
+    "붙여 넣을 그림({width}×{height})이 캔버스보다 큽니다.",
+  "dialog.enlargeCanvas": "키우기",
+  "dialog.keepCanvasSize": "그대로 두기",
   "dialog.featuresDroppedTitle": "일부 기능을 가져오지 못했습니다",
   "dialog.featuresDroppedBody":
     "{name}에 tessera에 아직 없는 기능이 쓰였습니다. 이 파일에 덮어 저장하면 그 기능이 사라집니다.",

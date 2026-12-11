@@ -40,6 +40,7 @@ const BASE_COMMANDS = {
   "edit.cut": {},
   "edit.copy": {},
   "edit.paste": {},
+  "edit.pasteAsNewSprite": {},
   "edit.delete": {},
   "edit.selectAll": {},
   "edit.deselect": {},

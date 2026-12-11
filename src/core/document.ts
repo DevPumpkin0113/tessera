@@ -9,7 +9,7 @@ import { applyInk, type Ink } from "./ink";
 import { type PixelPos, type PixelRect, unionRect } from "./geometry";
 import { type Edit, History } from "./history";
 import { compositeFrame, mergeCels } from "./composite";
-import { PixelImage } from "./image";
+import { isValidSize, PixelImage } from "./image";
 import { type Mask } from "./mask";
 
 /** 새 프레임의 기본 길이(ms). */
@@ -79,8 +79,8 @@ interface PendingPixels {
  * - 화면에 다시 그릴 영역(`takeDirty`)과 내용이 바뀐 횟수(`revision`)를 알려 준다.
  */
 export class Document {
-  readonly width: number;
-  readonly height: number;
+  /** 캔버스 크기. `resizeCanvas`로만 바뀐다. */
+  private size: { width: number; height: number };
   /** 아래에서 위 순서. */
   readonly layers: Layer[] = [];
   readonly frames: Frame[] = [];
@@ -99,8 +99,15 @@ export class Document {
   private opacityPreview: { layer: Layer; before: number } | null = null;
 
   private constructor(width: number, height: number) {
-    this.width = width;
-    this.height = height;
+    this.size = { width, height };
+  }
+
+  get width(): number {
+    return this.size.width;
+  }
+
+  get height(): number {
+    return this.size.height;
   }
 
   static blank(width: number, height: number): Document {
@@ -334,6 +341,38 @@ export class Document {
     layer.opacity = source.opacity;
     layer.locked = source.locked;
     this.insertLayer(layer, this.activeLayer + 1);
+  }
+
+  /**
+   * 왼쪽 위를 맞춰 캔버스 크기를 바꾼다. 모든 셀을 새 크기로 바꾸고 선택 영역은 푼다.
+   * 크기가 같거나 픽셀 편집 중이면 `false`.
+   */
+  resizeCanvas(width: number, height: number): boolean {
+    if (!isValidSize(width, height)) {
+      throw new RangeError(`canvas size ${width}x${height} is out of range`);
+    }
+    if (this.pending || (width === this.width && height === this.height)) {
+      return false;
+    }
+    const before = {
+      size: this.size,
+      cels: this.layers.map((l) => [...l.cels]),
+    };
+    const after = {
+      size: { width, height },
+      cels: before.cels.map((cels) =>
+        cels.map((cel) => cel?.resized(width, height) ?? null),
+      ),
+    };
+    const apply = (state: typeof before) => {
+      this.size = state.size;
+      this.selection = null;
+      this.layers.forEach((layer, index) => {
+        layer.cels.splice(0, layer.cels.length, ...state.cels[index]);
+      });
+    };
+    this.record({ redo: () => apply(after), undo: () => apply(before) });
+    return true;
   }
 
   /** 지금 레이어를 지운다. 레이어가 하나뿐이면 지우지 않는다. */

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { MouseButton } from "../editor/editor";
+import { onFileDrop } from "../editor/platform";
 import { useEditor } from "./useEditor";
 
 /** 캔버스 영역. 크기를 장치 픽셀에 맞추고 마우스·펜·손가락 입력을 편집기로 넘긴다. */
@@ -41,9 +42,24 @@ export function CanvasView() {
       editor.wheel(pointOf(canvas, event), event.deltaY, event.ctrlKey);
     };
     canvas.addEventListener("wheel", onWheel, { passive: false });
+
+    // 창 어디에 놓든 여기서 받아, 캔버스 위면 그 자리를 함께 넘긴다.
+    const stopDrop = onFileDrop(({ paths, point }) => {
+      const rect = canvas.getBoundingClientRect();
+      const inside =
+        point.x >= rect.left &&
+        point.x < rect.right &&
+        point.y >= rect.top &&
+        point.y < rect.bottom;
+      void editor.dropFiles(
+        paths,
+        inside ? { x: point.x - rect.left, y: point.y - rect.top } : null,
+      );
+    });
     return () => {
       observer.disconnect();
       canvas.removeEventListener("wheel", onWheel);
+      void stopDrop.then((stop) => stop());
       editor.attachCanvas(null);
     };
   }, [editor]);

@@ -24,6 +24,7 @@ export const en = {
   "command.edit.cut": "Cut",
   "command.edit.copy": "Copy",
   "command.edit.paste": "Paste",
+  "command.edit.pasteAsNewSprite": "Paste as New Sprite",
   "command.edit.delete": "Delete",
   "command.edit.selectAll": "Select all",
   "command.edit.deselect": "Deselect",
@@ -197,6 +198,9 @@ export const en = {
   "notice.paletteAdded": "Added {color} to palette #{index}",
   "notice.paletteExists": "{color} is already in the palette (#{index})",
   "notice.paletteFull": "Palette is full ({max} colors)",
+  "notice.clipboardEmpty": "No image on the clipboard",
+  "notice.clipboardReadFailed": "Could not read the clipboard",
+  "notice.clipboardWriteFailed": "Could not copy to the system clipboard",
   "notice.agentEdited": "Agent applied {count} edit ops",
 
   "dialog.save": "Save",
@@ -207,6 +211,11 @@ export const en = {
   "dialog.pngTitle": "Save as PNG?",
   "dialog.pngBody":
     "PNG keeps only the current frame with visible layers merged. Other layers and frames are not saved.",
+  "dialog.enlargeCanvasTitle": "Enlarge the canvas?",
+  "dialog.enlargeCanvasBody":
+    "The pasted image ({width}×{height}) is larger than the canvas.",
+  "dialog.enlargeCanvas": "Enlarge",
+  "dialog.keepCanvasSize": "Keep Size",
   "dialog.featuresDroppedTitle": "Some features were not kept",
   "dialog.featuresDroppedBody":
     "{name} uses features tessera does not have yet. Saving over it will remove them.",
