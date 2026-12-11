@@ -718,6 +718,19 @@ export class Document {
     }
   }
 
+  /** 맨 위 편집 `count`개를 실행 취소 한 단계로 합친다. */
+  joinLastEdits(count: number): void {
+    this.history.joinTop(count);
+  }
+
+  /** 맨 위 편집을 되돌리고 다시 하기에도 남기지 않는다. */
+  discardLastEdit(): void {
+    const edit = this.history.dropTop();
+    if (!edit) return;
+    edit.undo();
+    this.changed();
+  }
+
   /** 저장한 뒤로 바뀌었는지. 실행 취소로 저장 시점에 돌아오면 다시 `false`가 된다. */
   isModified(): boolean {
     return this.history.isModified();

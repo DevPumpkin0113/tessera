@@ -448,6 +448,63 @@ describe("Editor clipboard images", () => {
     expect(keep.hasFloating).toBe(true);
   });
 
+  it("undoes an enlarged paste in one step", async () => {
+    const editor = freshEditor();
+    systemClipboard = filled(20, 18);
+    enlargeAnswer = true;
+    await editor.paste();
+    editor.commitFloating();
+    editor.undo();
+    expect([editor.document.width, editor.document.height]).toEqual([16, 16]);
+    expect(editor.canUndo).toBe(false);
+    editor.redo();
+    expect([editor.document.width, editor.document.height]).toEqual([20, 18]);
+    expect(editor.document.activeCel()?.get({ x: 19, y: 17 })).toEqual(RED);
+  });
+
+  it("cancelling an enlarged paste restores the canvas size", async () => {
+    const editor = freshEditor();
+    systemClipboard = filled(20, 18);
+    enlargeAnswer = true;
+    await editor.paste();
+    editor.cancelFloating();
+    expect([editor.document.width, editor.document.height]).toEqual([16, 16]);
+    expect(editor.canUndo).toBe(false);
+    expect(editor.canRedo).toBe(false);
+  });
+
+  it("undoes floating changes one step at a time, then the paste", async () => {
+    const editor = freshEditor();
+    editor.setArea({ width: 200, height: 200, scale: 1 });
+    systemClipboard = filled(4, 2);
+    await editor.paste();
+    editor.nudge(1, 0);
+    editor.flip("horizontal");
+    editor.undo();
+    expect(editor.hasFloating).toBe(true);
+    expect(editor.canRedo).toBe(true);
+    editor.undo();
+    editor.commitFloating();
+    expect(editor.document.activeCel()?.get({ x: 6, y: 7 })).toEqual(RED);
+    expect(editor.document.activeCel()?.get({ x: 10, y: 7 })?.a).toBe(0);
+    editor.undo();
+    expect(editor.document.activeCel()).toBeNull();
+  });
+
+  it("cancels the paste and its selection when nothing is left to undo", async () => {
+    const editor = freshEditor();
+    systemClipboard = filled(4, 2);
+    await editor.paste();
+    editor.nudge(2, 0);
+    editor.undo();
+    editor.undo();
+    expect(editor.hasFloating).toBe(false);
+    expect(editor.hasSelection).toBe(false);
+    expect(editor.document.activeCel()).toBeNull();
+    editor.redo();
+    expect(editor.document.activeCel()).toBeNull();
+  });
+
   it("opens the clipboard image as a new sprite", async () => {
     const editor = freshEditor();
     systemClipboard = filled(5, 3);
@@ -461,5 +518,17 @@ describe("Editor clipboard images", () => {
     await editor.dropFiles(["C:/art/dot.png"], { x: 0, y: 0 });
     expect(editor.hasFloating).toBe(true);
     expect(editor.tabs).toHaveLength(1);
+  });
+});
+
+describe("Editor escape", () => {
+  it("clears the selection only with a selection tool", () => {
+    const editor = pencilEditor();
+    editor.selectAll();
+    editor.run("edit.cancel");
+    expect(editor.hasSelection).toBe(true);
+    editor.setTool("lasso");
+    editor.run("edit.cancel");
+    expect(editor.hasSelection).toBe(false);
   });
 });

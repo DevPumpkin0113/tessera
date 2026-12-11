@@ -178,6 +178,36 @@ interface Floating {
   readonly previousSelection: Mask | null;
   /** 선택 없이 이동 도구로 셀 전체를 끄는 중. 놓으면 선택을 남기지 않는다. */
   readonly wholeCel: boolean;
+  /**
+   * 붙여 넣으려고 바로 앞에서 캔버스를 키웠다. 내려놓으면 키우기와 한 단계로 합치고,
+   * 취소하면 키우기도 되돌린다(Ctrl+Z 한 번에 붙이기 전으로 돌아가게).
+   */
+  readonly enlargedCanvas?: boolean;
+  /** 떠 있는 동안의 변형(옮기기·크기·회전·뒤집기) 기록. Ctrl+Z·Ctrl+Y가 먼저 이것을 오간다. */
+  readonly undoSteps: FloatingState[];
+  redoSteps: FloatingState[];
+}
+
+/** 떠 있는 픽셀의 변형 상태. 바꿀 때마다 새 객체를 넣으므로 얕은 복사로 기록한다. */
+type FloatingState = Pick<
+  Floating,
+  "source" | "rect" | "angle" | "scaled" | "current"
+>;
+
+function floatingState(floating: Floating): FloatingState {
+  const { source, rect, angle, scaled, current } = floating;
+  return { source, rect, angle, scaled, current };
+}
+
+function sameFloatingState(a: FloatingState, b: FloatingState): boolean {
+  return (
+    a.source === b.source &&
+    a.angle === b.angle &&
+    a.rect.x === b.rect.x &&
+    a.rect.y === b.rect.y &&
+    a.rect.width === b.rect.width &&
+    a.rect.height === b.rect.height
+  );
 }
 
 /** 마우스를 누른 채 진행 중인 조작. */
@@ -1027,7 +1057,24 @@ export class Editor {
 
   // ---- 실행 취소 ----
 
+  /**
+   * 떠 있는 픽셀이 있으면 그 변형을 한 단계 되돌리고, 처음 상태면 떠 있는 것을 취소한다
+   * (붙여넣기는 없던 일이 되고, 떼어 낸 픽셀은 제자리로 돌아간다).
+   */
   undo(): void {
+    const floating = this.floating;
+    if (floating) {
+      const previous = floating.undoSteps.pop();
+      if (!previous) {
+        this.cancelFloating();
+        return;
+      }
+      floating.redoSteps.push(floatingState(floating));
+      Object.assign(floating, previous);
+      this.document.markAllDirty();
+      this.notify();
+      return;
+    }
     this.prepareEdit();
     if (this.document.undo()) {
       this.notify();
@@ -1035,6 +1082,16 @@ export class Editor {
   }
 
   redo(): void {
+    const floating = this.floating;
+    if (floating) {
+      const next = floating.redoSteps.pop();
+      if (!next) return;
+      floating.undoSteps.push(floatingState(floating));
+      Object.assign(floating, next);
+      this.document.markAllDirty();
+      this.notify();
+      return;
+    }
     this.prepareEdit();
     if (this.document.redo()) {
       this.notify();
@@ -1046,7 +1103,26 @@ export class Editor {
   }
 
   get canRedo(): boolean {
-    return this.floating === null && this.document.canRedo();
+    return this.floating
+      ? this.floating.redoSteps.length > 0
+      : this.document.canRedo();
+  }
+
+  /** 떠 있는 픽셀을 바꾸기 전 상태를 기록한다. 떠 있는 것이 없으면(이제 떼어 낼 차례) 하지 않는다. */
+  private rememberFloating(): void {
+    const floating = this.floating;
+    if (!floating) return;
+    floating.undoSteps.push(floatingState(floating));
+    floating.redoSteps = [];
+  }
+
+  /** 끌기가 아무것도 바꾸지 않았으면 끌기 시작 때 남긴 기록을 지운다. */
+  private forgetUnchangedFloatingStep(): void {
+    const floating = this.floating;
+    const top = floating?.undoSteps.at(-1);
+    if (floating && top && sameFloatingState(top, floating)) {
+      floating.undoSteps.pop();
+    }
   }
 
   // ---- 선택 영역·클립보드 ----
@@ -1165,21 +1241,22 @@ export class Editor {
     at: PixelPos | null,
   ): Promise<void> {
     const tab = this.tab;
-    if (
+    const enlarge =
       (image.width > this.document.width ||
         image.height > this.document.height) &&
-      (await platform.askEnlargeCanvas(image.width, image.height))
-    ) {
-      if (tab !== this.tab) return;
-      this.prepareEdit();
+      (await platform.askEnlargeCanvas(image.width, image.height));
+    if (tab !== this.tab || this.refuseLocked()) return;
+    this.prepareEdit();
+    const enlargedCanvas =
+      enlarge &&
       this.document.resizeCanvas(
         Math.max(image.width, this.document.width),
         Math.max(image.height, this.document.height),
       );
-    }
-    if (tab !== this.tab || this.refuseLocked()) return;
-    this.prepareEdit();
-    this.startFloating({ image, ...this.pasteOrigin(image, at) });
+    this.startFloating(
+      { image, ...this.pasteOrigin(image, at) },
+      enlargedCanvas,
+    );
     this.tool = "select";
     this.notify();
   }
@@ -1259,7 +1336,9 @@ export class Editor {
     this.floating = null;
     const pixels = floatingPixels(floating);
     stampPixels(this.document, pixels);
-    this.document.endEdit();
+    if (this.document.endEdit() && floating.enlargedCanvas) {
+      this.document.joinLastEdits(2);
+    }
     const { width, height } = this.document;
     this.document.selection = floating.wholeCel
       ? floating.previousSelection
@@ -1277,6 +1356,7 @@ export class Editor {
     this.floating = null;
     this.document.revertPending();
     this.document.endEdit();
+    if (floating.enlargedCanvas) this.document.discardLastEdit();
     this.document.selection = floating.previousSelection;
     this.document.markAllDirty();
     this.notify();
@@ -1311,6 +1391,7 @@ export class Editor {
   setAngle(degrees: number): void {
     if (!Number.isFinite(degrees)) return;
     this.stopPlayback();
+    this.rememberFloating();
     if (!this.floating && !this.liftSelection()) return;
     this.turnFloating(degrees);
     this.notify();
@@ -1319,6 +1400,7 @@ export class Editor {
   /** 선택 영역의 픽셀을 떼어 옮긴다. 선택이 없으면 아무 일도 하지 않는다. */
   nudge(dx: number, dy: number): void {
     this.stopPlayback();
+    this.rememberFloating();
     if (!this.floating && !this.liftSelection()) {
       return;
     }
@@ -1341,6 +1423,7 @@ export class Editor {
     changeAngle: (angle: number) => number,
   ): void {
     this.stopPlayback();
+    this.rememberFloating();
     const wholeCel =
       !this.floating && !this.document.selection && this.liftWholeCel();
     if (!this.floating && !wholeCel && !this.liftSelection()) {
@@ -1519,12 +1602,14 @@ export class Editor {
       current: source,
       previousSelection: this.document.selection,
       wholeCel,
+      undoSteps: [],
+      redoSteps: [],
     };
     return true;
   }
 
   /** 붙여 넣기·텍스트처럼 새 픽셀을 떠 있게 한다. */
-  private startFloating(pixels: FloatingPixels): void {
+  private startFloating(pixels: FloatingPixels, enlargedCanvas = false): void {
     const { width, height } = pixels.image;
     const shape = new Mask(
       width,
@@ -1542,6 +1627,9 @@ export class Editor {
       current: source,
       previousSelection,
       wholeCel: false,
+      enlargedCanvas,
+      undoSteps: [],
+      redoSteps: [],
     };
     this.document.markAllDirty();
   }
@@ -1839,6 +1927,7 @@ export class Editor {
     layout: CanvasLayout,
     button: number,
   ): Drag | null {
+    this.rememberFloating();
     if (!this.floating && !this.liftSelection()) {
       return null;
     }
@@ -1861,6 +1950,7 @@ export class Editor {
     if (button !== MouseButton.Left) {
       return null;
     }
+    this.rememberFloating();
     const lifted =
       this.floating !== null ||
       this.liftSelection() ||
@@ -1964,6 +2054,7 @@ export class Editor {
       mode === "replace" &&
       this.isInsideSelection(pos)
     ) {
+      this.rememberFloating();
       if (this.floating || this.liftSelection()) {
         const { x, y } = this.floating!.rect;
         return { kind: "move", start: pos, origin: { x, y }, button };
@@ -2193,8 +2284,13 @@ export class Editor {
         this.document.endEdit();
         return;
       case "move":
+        this.forgetUnchangedFloatingStep();
         // 선택 없이 옮긴 셀 전체는 놓는 즉시 내려놓는다.
         if (this.floating?.wholeCel) this.commitFloating();
+        return;
+      case "resize":
+      case "rotate":
+        this.forgetUnchangedFloatingStep();
         return;
       case "selectRect":
         // 끌지 않고 누르기만 했으면 선택을 푼다.
@@ -2240,6 +2336,14 @@ export class Editor {
       this.document.endEdit();
     } else if (this.floating?.wholeCel) {
       this.cancelFloating();
+    } else if (
+      this.floating &&
+      (drag.kind === "move" || drag.kind === "resize" || drag.kind === "rotate")
+    ) {
+      // 끌기 전 상태로 돌린다. 끌면서 떼어 낸 것이라 기록이 없으면 그대로 둔다.
+      const before = this.floating.undoSteps.pop();
+      if (before) Object.assign(this.floating, before);
+      this.document.markAllDirty();
     }
     this.restoreToolAfterDrag();
     return true;
@@ -2456,7 +2560,7 @@ export class Editor {
         return { enabled: this.hasSelection };
       case "edit.apply":
       case "edit.cancel":
-        return { enabled: this.hasFloating };
+        return { enabled: this.hasSelection };
       case "edit.nudgeLeft":
       case "edit.nudgeRight":
       case "edit.nudgeUp":
@@ -2592,6 +2696,9 @@ export class Editor {
       "edit.cancel": () => {
         if (this.cancelDrag()) this.notify();
         else if (this.floating) this.cancelFloating();
+        // 선택 도구에서는 Esc로 선택을 푼다(다른 도구에서는 선택을 남겨 그 안에만 그린다).
+        else if (isSelectionTool(this.activeTool) && this.document.selection)
+          this.deselect();
         else this.stopPlayback();
       },
       "view.grid": () => this.toggleGrid(),

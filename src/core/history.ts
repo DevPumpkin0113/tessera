@@ -69,6 +69,19 @@ export class History {
     return edits;
   }
 
+  /** 맨 위 편집 `count`개를 실행 취소 한 단계로 합친다. 따로 기록된 뒤에 한 동작으로 묶을 때 쓴다. */
+  joinTop(count: number): void {
+    if (count < 2 || this.undoStack.length < count) return;
+    const edits = this.undoStack.splice(-count).map((entry) => entry.edit);
+    this.group = edits;
+    this.endGroup();
+  }
+
+  /** 맨 위 편집을 다시 하기로 남기지 않고 꺼낸다. 되돌리는 것은 호출한 쪽이 한다. */
+  dropTop(): Edit | null {
+    return this.undoStack.pop()?.edit ?? null;
+  }
+
   canUndo(): boolean {
     return this.undoStack.length > 0;
   }
