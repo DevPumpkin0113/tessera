@@ -246,6 +246,7 @@ export const en = {
   "files.copyRelativePath": "Copy Relative Path",
   "files.delete": "Delete",
   "files.name": "Name",
+  "files.spritesOnly": "Show Sprites Only",
   "newSprite.name": "Name",
   "dialog.trashTitle": "Move {name} to the Recycle Bin?",
   "dialog.trashBody": "You can restore it from the Recycle Bin.",

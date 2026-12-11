@@ -248,6 +248,7 @@ export const ko: Messages = {
   "files.copyRelativePath": "상대 경로 복사",
   "files.delete": "삭제",
   "files.name": "이름",
+  "files.spritesOnly": "스프라이트만 보기",
   "newSprite.name": "이름",
   "dialog.trashTitle": "{name}을(를) 휴지통으로 옮길까요?",
   "dialog.trashBody": "휴지통에서 되살릴 수 있습니다.",

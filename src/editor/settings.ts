@@ -110,6 +110,8 @@ export interface AppSettings {
   toolsExpanded: boolean;
   /** 왼쪽 파일 패널을 보인다. 프로젝트를 열었을 때만 뜬다. */
   filePanel: boolean;
+  /** 파일 패널에 스프라이트 파일(.aseprite·.ase)만 보인다. */
+  spritesOnly: boolean;
   /** 마지막으로 연 프로젝트 폴더. 시작할 때 다시 연다. */
   project: string | null;
   /** 미리보기 창을 마지막에 둔 자리(논리 픽셀). 다음에 열 때 같은 자리에 연다. */
@@ -125,6 +127,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   tools: DEFAULT_TOOL_SETTINGS,
   toolsExpanded: false,
   filePanel: true,
+  spritesOnly: false,
   project: null,
   previewWindow: null,
   previewBackdrop: 100,
@@ -298,6 +301,10 @@ export function parseSettings(value: unknown): {
       const visible = bool(entry);
       if (visible !== undefined) settings.filePanel = visible;
       else problems.push("filePanel must be true or false");
+    } else if (key === "spritesOnly") {
+      const only = bool(entry);
+      if (only !== undefined) settings.spritesOnly = only;
+      else problems.push("spritesOnly must be true or false");
     } else if (key === "project") {
       if (entry === null || typeof entry === "string") settings.project = entry;
       else problems.push("project must be a folder path or null");

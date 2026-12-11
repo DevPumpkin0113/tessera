@@ -50,7 +50,7 @@
 - Background color: 그 도구로 배경색을 칠한다(이전 동작).
 - Scroll: 오른쪽 드래그로 화면을 옮긴다. 선택 도구에서도 같다.
 - 모드와 상관없이 스포이트와 Alt+우클릭은 배경색 집기, 선택 도구의 우클릭은 아무것도 하지 않는다(Scroll 제외).
-- 고른 값은 `%APPDATA%\com.tessera.editor\settings.json`의 `"rightClick"`(`erase`·`background`·`pan`)에 저장된다. 이 파일은 앱이 쓴다. 단축키 파일과 달리 직접 고치지 않아도 된다. 도구 옵션 줄의 값(`"tools"`)도 같은 파일에 저장된다. 설정 화면에서 고른 화면 언어(`"language"`: `system`·`en`·`ko`)도 여기에 저장된다. 칸 격자 설정(`"grid"`: `mode`는 `rect`·`iso`, `width`·`height`, 시작 위치 `x`·`y`)도 여기에 저장된다. 마지막 프로젝트 폴더(`"project"`), 파일 패널 보이기(`"filePanel"`), 도구 막대 펼침(`"toolsExpanded"`)도 여기에 저장된다. 읽을 수 없는 항목은 기본값으로 두고 시작할 때 오류 창으로 알린다(`src/editor/settings.ts`).
+- 고른 값은 `%APPDATA%\com.tessera.editor\settings.json`의 `"rightClick"`(`erase`·`background`·`pan`)에 저장된다. 이 파일은 앱이 쓴다. 단축키 파일과 달리 직접 고치지 않아도 된다. 도구 옵션 줄의 값(`"tools"`)도 같은 파일에 저장된다. 설정 화면에서 고른 화면 언어(`"language"`: `system`·`en`·`ko`)도 여기에 저장된다. 칸 격자 설정(`"grid"`: `mode`는 `rect`·`iso`, `width`·`height`, 시작 위치 `x`·`y`)도 여기에 저장된다. 마지막 프로젝트 폴더(`"project"`), 파일 패널 보이기(`"filePanel"`)와 스프라이트만 보기(`"spritesOnly"`), 도구 막대 펼침(`"toolsExpanded"`)도 여기에 저장된다. 읽을 수 없는 항목은 기본값으로 두고 시작할 때 오류 창으로 알린다(`src/editor/settings.ts`).
 
 ## 우클릭 패널
 

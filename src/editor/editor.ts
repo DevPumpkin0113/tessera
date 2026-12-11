@@ -2994,6 +2994,17 @@ export class Editor {
     this.scheduleSettingsSave();
   }
 
+  /** 파일 패널에 스프라이트 파일만 보인다. */
+  get spritesOnly(): boolean {
+    return this.appSettings.spritesOnly;
+  }
+
+  toggleSpritesOnly(): void {
+    this.appSettings.spritesOnly = !this.appSettings.spritesOnly;
+    this.notify();
+    this.scheduleSettingsSave();
+  }
+
   // ---- 미리보기 창 ----
 
   /** 미리보기 창이 떠 있다. 창이 인사(`hello`)하거나 닫힐 때 바뀐다. */

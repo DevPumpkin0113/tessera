@@ -3,6 +3,7 @@ import {
   baseNameLength,
   childPath,
   entryNameProblem,
+  filterEntries,
   movedPath,
   samePathKey,
   siblingPath,
@@ -53,5 +54,35 @@ describe("project file names", () => {
     expect(baseNameLength("hero.aseprite", false)).toBe(4);
     expect(baseNameLength("sprites.v2", true)).toBe(10);
     expect(baseNameLength(".hidden", false)).toBe(7);
+  });
+});
+
+describe("filterEntries", () => {
+  const entry = (relative: string, isDir = false) => ({
+    relative,
+    path: `/p/${relative}`,
+    isDir,
+  });
+  it("keeps matching files and the folders that hold them", () => {
+    const entries = [
+      entry("art", true),
+      entry("art/a.aseprite"),
+      entry("art/b.png"),
+      entry("empty", true),
+      entry("refs", true),
+      entry("refs/deep", true),
+      entry("refs/deep/c.png"),
+      entry("top.png"),
+      entry("top.ase"),
+    ];
+    const kept = filterEntries(entries, (path) =>
+      /\.(aseprite|ase)$/.test(path),
+    );
+    expect(kept.map((e) => e.relative)).toEqual([
+      "art",
+      "art/a.aseprite",
+      "empty",
+      "top.ase",
+    ]);
   });
 });

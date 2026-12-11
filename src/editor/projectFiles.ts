@@ -69,3 +69,33 @@ export function baseNameLength(name: string, isDir: boolean): number {
   const dot = name.lastIndexOf(".");
   return isDir || dot <= 0 ? name.length : dot;
 }
+
+/**
+ * 파일 목록을 `keepFile`로 거른다. 폴더는 남은 파일이 안에 있거나, 파일이 하나도 없으면
+ * (갓 만든 빈 폴더) 남긴다. 걸러진 파일만 든 폴더는 뺀다.
+ */
+export function filterEntries<
+  T extends {
+    readonly relative: string;
+    readonly path: string;
+    readonly isDir: boolean;
+  },
+>(entries: readonly T[], keepFile: (path: string) => boolean): T[] {
+  const withFiles = new Set<string>();
+  const withKept = new Set<string>();
+  for (const entry of entries) {
+    if (entry.isDir) continue;
+    const kept = keepFile(entry.path);
+    const parts = entry.relative.split("/");
+    for (let i = 1; i < parts.length; i++) {
+      const folder = parts.slice(0, i).join("/");
+      withFiles.add(folder);
+      if (kept) withKept.add(folder);
+    }
+  }
+  return entries.filter((entry) =>
+    entry.isDir
+      ? withKept.has(entry.relative) || !withFiles.has(entry.relative)
+      : keepFile(entry.path),
+  );
+}

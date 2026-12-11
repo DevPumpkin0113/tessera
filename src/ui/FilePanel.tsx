@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from "react";
 import {
   IconChevronDown,
   IconChevronRight,
+  IconFilter,
   IconFolder,
   IconFolderOpen,
   IconPhoto,
@@ -10,7 +11,7 @@ import {
 } from "@tabler/icons-react";
 import { type Editor } from "../editor/editor";
 import { fileName, isSpritePath, type FolderEntry } from "../editor/platform";
-import { baseNameLength } from "../editor/projectFiles";
+import { baseNameLength, filterEntries } from "../editor/projectFiles";
 import { t } from "../i18n";
 import { BarButton } from "./BarButton";
 import { commandLabel } from "../editor/commands";
@@ -104,6 +105,13 @@ export function FilePanel() {
           {fileName(project.root) || project.root}
         </span>
         <BarButton
+          title={t("files.spritesOnly")}
+          active={editor.spritesOnly}
+          onClick={() => editor.toggleSpritesOnly()}
+        >
+          <IconFilter size={14} />
+        </BarButton>
+        <BarButton
           title={commandTitle(editor, "view.filePanel")}
           onClick={() => editor.toggleFilePanel()}
         >
@@ -120,7 +128,10 @@ export function FilePanel() {
         }
       >
         {newFolderRow("", 0)}
-        {project.listing.entries
+        {(editor.spritesOnly
+          ? filterEntries(project.listing.entries, isSpritePath)
+          : project.listing.entries
+        )
           .filter((entry) => !hidden(entry))
           .map((entry) => {
             const depth = entry.relative.split("/").length - 1;
