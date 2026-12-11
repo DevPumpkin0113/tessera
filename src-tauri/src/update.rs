@@ -1,6 +1,6 @@
 //! 빌드한 소스 폴더에서 다시 빌드해 설치하는 업데이트. 혼자 쓰는 앱이라 Tauri updater(서명 키,
 //! 릴리즈 서버, 버전 올리기) 대신, `build.rs`가 새긴 커밋과 저장소 HEAD를 비교해 알리고
-//! `scripts/install.ps1`을 새 콘솔 창에서 실행해 설치한다. Pumpkin Desk와 같은 방식이다.
+//! `scripts/install.ps1`을 새 콘솔 창에서 실행해 설치한다.
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
