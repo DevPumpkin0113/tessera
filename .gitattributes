@@ -1,0 +1,2 @@
+# Prettier는 LF를 기대한다. Windows(core.autocrlf=true)나 CI에서 CRLF로 꺼내지 않게 한다.
+* text=auto eol=lf
