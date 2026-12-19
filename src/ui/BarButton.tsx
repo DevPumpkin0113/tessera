@@ -9,6 +9,7 @@ export function BarButton({
   active = false,
   disabled = false,
   stopPointerDown = false,
+  narrow = false,
   onClick,
   children,
 }: {
@@ -16,13 +17,15 @@ export function BarButton({
   active?: boolean;
   disabled?: boolean;
   stopPointerDown?: boolean;
+  /** 옆 단추에 딸린 작은 단추(펼침 화살표 등). 폭을 줄인다. */
+  narrow?: boolean;
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
   children: ReactNode;
 }) {
   return (
     <button
       type="button"
-      className={`bar-button ${active ? "active" : ""}`}
+      className={`bar-button ${active ? "active" : ""} ${narrow ? "narrow" : ""}`}
       title={title}
       aria-label={title}
       aria-pressed={active}

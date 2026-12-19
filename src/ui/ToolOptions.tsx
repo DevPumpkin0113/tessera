@@ -1,13 +1,15 @@
 import {
   IconCheck,
+  IconChevronDown,
   IconCircleFilled,
+  IconGhost2,
+  IconLayoutSidebar,
   IconSquareFilled,
   IconGrid4x4,
   IconGridDots,
   IconMinus,
   IconPictureInPicture,
   IconPlus,
-  IconStack2,
   IconX,
   IconZoomScan,
 } from "@tabler/icons-react";
@@ -27,12 +29,13 @@ import {
 } from "../editor/settings";
 import { MAX_TEXT_SIZE, MIN_TEXT_SIZE } from "../editor/text";
 import { isSelectionTool, toolLabel } from "../editor/tools";
+import { commandLabel } from "../editor/commands";
 import { t } from "../i18n";
 import { BarButton } from "./BarButton";
 import { Checkbox } from "./controls/Checkbox";
 import { Dropdown } from "./controls/Dropdown";
 import { NumberField } from "./controls/NumberField";
-import { commandTitle, gridContextMenu } from "./menus";
+import { commandTitle, gridContextMenu, zoomMenu } from "./menus";
 import { useContextMenu } from "./useContextMenu";
 import { useEditor } from "./useEditor";
 import { Combobox } from "./controls/Combobox";
@@ -54,6 +57,14 @@ export function ToolOptions() {
   const openContextMenu = useContextMenu();
   return (
     <div className="tool-options">
+      <BarButton
+        title={commandTitle(editor, "view.filePanel")}
+        active={editor.filePanelVisible}
+        onClick={() => editor.toggleFilePanel()}
+      >
+        <IconLayoutSidebar size={16} />
+      </BarButton>
+      <div className="separator" />
       <span className="tool-name">{toolLabel(editor.tool)}</span>
       <div className="separator" />
       {editor.hasFloating ? <FloatingOptions /> : <CurrentToolOptions />}
@@ -63,7 +74,7 @@ export function ToolOptions() {
         active={editor.onionSkin}
         onClick={() => editor.toggleOnionSkin()}
       >
-        <IconStack2 size={16} />
+        <IconGhost2 size={16} />
       </BarButton>
       <BarButton
         title={commandTitle(editor, "view.grid")}
@@ -82,6 +93,13 @@ export function ToolOptions() {
           <IconGrid4x4 size={16} />
         </BarButton>
       </span>
+      <BarButton
+        title={commandLabel("view.gridSettings")}
+        narrow
+        onClick={(event) => openContextMenu(event, gridContextMenu)}
+      >
+        <IconChevronDown size={12} />
+      </BarButton>
       <div className="separator" />
       <BarButton
         title={commandTitle(editor, "view.zoomOut")}
@@ -89,7 +107,15 @@ export function ToolOptions() {
       >
         <IconMinus size={16} />
       </BarButton>
-      <span className="zoom-label">{editor.viewport.zoom * 100}%</span>
+      <button
+        type="button"
+        className="zoom-label"
+        title={t("option.zoomLevels")}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={(event) => openContextMenu(event, zoomMenu)}
+      >
+        {editor.viewport.zoom * 100}%
+      </button>
       <BarButton
         title={commandTitle(editor, "view.zoomIn")}
         onClick={() => editor.zoomAtCenter(1)}
@@ -198,6 +224,11 @@ function CurrentToolOptions() {
             disabled={editor.brushFor(tool).size > 1}
             onChange={(pixelPerfect) => editor.updateSettings({ pixelPerfect })}
           />
+          {editor.brushFor(tool).size > 1 && (
+            <span className="option-hint" title={t("option.pixelPerfectNote")}>
+              1px
+            </span>
+          )}
         </>
       );
     default:

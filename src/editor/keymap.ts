@@ -183,7 +183,7 @@ const SYMBOL_CODES: Record<string, string> = {
 
 const CODE_LABELS: Record<string, string> = {
   Quote: "'",
-  Equal: "+",
+  Equal: "=",
   Minus: "-",
   Comma: ",",
   Period: ".",

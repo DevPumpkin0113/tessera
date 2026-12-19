@@ -560,6 +560,7 @@ export class Editor {
       return;
     }
     this.keymapPath = file.path;
+    this.keymapExists = file.contents !== null;
     if (file.contents === null) {
       return;
     }
@@ -583,6 +584,15 @@ export class Editor {
 
   /** 단축키 설정 파일 위치. 읽기 전이면 `null`. */
   keymapPath: string | null = null;
+  /** 단축키 설정 파일이 있다. 없으면 탐색기에서 그 폴더를 보인다. */
+  private keymapExists = false;
+
+  /** 설정 화면에서 단축키 파일(없으면 그 폴더)을 탐색기로 보인다. */
+  revealKeymap(): void {
+    const path = this.keymapPath;
+    if (!path) return;
+    this.revealPath(this.keymapExists ? path : platform.parentFolder(path));
+  }
 
   // ---- 사용자 설정 ----
 

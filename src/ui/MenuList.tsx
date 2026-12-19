@@ -30,6 +30,10 @@ export function MenuList({
   ref?: Ref<HTMLDivElement>;
 }) {
   const [highlight, setHighlight] = useState<number | null>(null);
+  // 켜고 끄는 항목이 없는 목록은 체크 칸을 비워 두지 않는다.
+  const checkable = entries.some(
+    (entry) => entry !== "separator" && entry.checked !== undefined,
+  );
 
   // 최신 값을 창 이벤트 처리기에서 읽는다.
   const state = useRef({ entries, highlight, onDone, onSideways });
@@ -83,7 +87,7 @@ export function MenuList({
   return (
     <div
       ref={ref}
-      className={`menu-list ${className}`}
+      className={`menu-list ${checkable ? "" : "no-check"} ${className}`}
       style={style}
       role="menu"
     >
@@ -105,9 +109,11 @@ export function MenuList({
               entry.run();
             }}
           >
-            <span className="menu-check">
-              {entry.checked && <IconCheck size={14} />}
-            </span>
+            {checkable && (
+              <span className="menu-check">
+                {entry.checked && <IconCheck size={14} />}
+              </span>
+            )}
             <span className="menu-label">{entry.label}</span>
             <span className="menu-shortcut">{entry.shortcut}</span>
           </button>

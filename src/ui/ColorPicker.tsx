@@ -11,6 +11,9 @@ import {
 import { t } from "../i18n";
 import { cssColor } from "./css";
 import { TextField } from "./controls/TextField";
+import { NumberField } from "./controls/NumberField";
+
+const MAX_ALPHA = 255;
 
 /**
  * 패널에 펼쳐 두는 색 선택기: 채도·명도 영역, 색상 막대, 알파 막대, 16진 입력.
@@ -118,9 +121,14 @@ function HexField({
           if (event.key === "Enter") apply();
         }}
       />
-      <span className="alpha-value">
-        {t("color.alpha", { value: color.a })}
-      </span>
+      <span>{t("color.alphaLabel")}</span>
+      <NumberField
+        label={t("color.alphaLabel")}
+        value={color.a}
+        min={0}
+        max={MAX_ALPHA}
+        onCommit={(a) => onChange({ ...color, a })}
+      />
     </div>
   );
 }

@@ -2,8 +2,10 @@ import { useLayoutEffect, useRef, useState } from "react";
 import {
   IconChevronDown,
   IconChevronRight,
+  IconFilePlus,
   IconFilter,
   IconFolder,
+  IconFolderPlus,
   IconFolderOpen,
   IconPhoto,
   IconStack2,
@@ -104,6 +106,18 @@ export function FilePanel() {
         <span className="file-panel-title" title={project.root}>
           {fileName(project.root) || project.root}
         </span>
+        <BarButton
+          title={t("files.newSprite")}
+          onClick={() => editor.openNewSprite(project.root)}
+        >
+          <IconFilePlus size={14} />
+        </BarButton>
+        <BarButton
+          title={t("files.newFolder")}
+          onClick={() => startNewFolder(project.root, "")}
+        >
+          <IconFolderPlus size={14} />
+        </BarButton>
         <BarButton
           title={t("files.spritesOnly")}
           active={editor.spritesOnly}

@@ -1,4 +1,4 @@
-import { type CommandId, commandLabel } from "../editor/commands";
+import { type CommandId, commandLabel, ZOOM_PRESETS } from "../editor/commands";
 import { type Editor } from "../editor/editor";
 import { type MessageKey, t } from "../i18n";
 
@@ -31,9 +31,11 @@ const MENU_LAYOUT: MenuLayout = [
       "file.new",
       "file.open",
       "file.openFolder",
+      "-",
       "file.save",
       "file.saveAs",
       "file.exportPng",
+      "-",
       "file.close",
       "-",
       "file.settings",
@@ -73,7 +75,9 @@ const MENU_LAYOUT: MenuLayout = [
       "view.grid",
       "view.tileGrid",
       "view.gridSettings",
+      "-",
       "view.onionSkin",
+      "-",
       "view.filePanel",
       "view.preview",
       "-",
@@ -196,6 +200,14 @@ export function frameContextMenu(editor: Editor): MenuEntry[] {
 /** 도구 옵션 줄의 칸 격자 단추를 우클릭했을 때. */
 export function gridContextMenu(editor: Editor): MenuEntry[] {
   return commandEntries(editor, ["view.tileGrid", "view.gridSettings"]);
+}
+
+/** 도구 옵션 줄의 배율을 누르면 뜨는 확대 단계 목록. */
+export function zoomMenu(editor: Editor): MenuEntry[] {
+  return commandEntries(
+    editor,
+    ZOOM_PRESETS.map((zoom) => `view.zoom${zoom}` as const),
+  );
 }
 
 /** 창 가장자리에서 떨어뜨릴 거리(px). */

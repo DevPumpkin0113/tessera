@@ -2,7 +2,6 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconCopy,
-  IconMovie,
   IconPlayerPlay,
   IconPlayerStop,
   IconPlus,
@@ -20,32 +19,20 @@ import { useContextMenu } from "./useContextMenu";
 import { commandTitle, frameContextMenu } from "./menus";
 import { useEditor } from "./useEditor";
 import { t } from "../i18n";
-import { Button } from "./controls/Button";
 
 /** 프레임 썸네일 한 칸의 CSS 픽셀 크기. */
 const THUMB_SIZE = 40;
 
 /**
- * 아래 프레임 줄. 프레임이 하나뿐이면 접어서 "프레임 추가" 버튼만 둔다.
+ * 캔버스 아래 프레임 줄. 프레임이 둘 이상일 때만 보인다.
  * 레이어는 오른쪽 패널에서 고르고, 여기서는 프레임만 고른다(셀은 드러내지 않는다).
  */
 export function FrameStrip() {
   const editor = useEditor();
   const openContextMenu = useContextMenu();
   const { document } = editor;
-  if (document.frames.length === 1) {
-    return (
-      <div className="frame-strip collapsed">
-        <Button
-          title={commandTitle(editor, "frame.new")}
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => editor.addFrame()}
-        >
-          <IconMovie size={14} /> {t("frame.add")}
-        </Button>
-      </div>
-    );
-  }
+  // 프레임이 하나면 줄을 두지 않는다. 프레임 추가는 상태 막대에 있다.
+  if (document.frames.length === 1) return null;
   const active = document.frames[document.activeFrame];
   return (
     <div className="frame-strip">

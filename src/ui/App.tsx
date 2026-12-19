@@ -42,10 +42,10 @@ function EditorShell() {
             <CanvasView />
             <ToolStrip />
           </div>
+          <FrameStrip />
         </div>
         <SidePanel />
       </div>
-      <FrameStrip />
       <StatusBar />
       {editor.newSpriteOpen && <NewSpriteDialog />}
       {editor.settingsOpen && <SettingsDialog />}

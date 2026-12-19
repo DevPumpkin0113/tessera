@@ -228,6 +228,12 @@ export function fileName(path: string): string {
   return path.split(/[/\\]/).pop() ?? path;
 }
 
+/** 경로의 부모 폴더. 구분자가 없으면 그대로 준다. */
+export function parentFolder(path: string): string {
+  const cut = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+  return cut > 0 ? path.slice(0, cut) : path;
+}
+
 export async function loadImage(path: string): Promise<PixelImage> {
   return decodeImage(await invoke<ArrayBuffer>("load_image", { path }));
 }

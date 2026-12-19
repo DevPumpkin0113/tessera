@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 import {
-  IconArrowDown,
   IconArrowsExchange,
-  IconArrowUp,
+  IconChevronDown,
+  IconChevronRight,
   IconCopy,
   IconEye,
   IconEyeOff,
@@ -39,10 +39,19 @@ export function SidePanel() {
 function ColorSection() {
   const editor = useEditor();
   const slot = editor.editingSlot;
+  // 선택기를 접으면 팔레트와 레이어 목록이 더 넓어진다.
+  const [pickerOpen, setPickerOpen] = useState(true);
+  const Chevron = pickerOpen ? IconChevronDown : IconChevronRight;
   return (
     <section className="panel-section">
       <div className="section-header">
         <h3>{t("panel.color")}</h3>
+        <BarButton
+          title={t(pickerOpen ? "color.hidePicker" : "color.showPicker")}
+          onClick={() => setPickerOpen(!pickerOpen)}
+        >
+          <Chevron size={14} />
+        </BarButton>
       </div>
       <div className="color-pair">
         <SlotWell slot="foreground" />
@@ -53,12 +62,16 @@ function ColorSection() {
         >
           <IconArrowsExchange size={14} />
         </BarButton>
-        <span className="color-hex">{toHex(editor.color(slot))}</span>
+        <span className="color-slot-name">
+          {t(slot === "foreground" ? "color.foreground" : "color.background")}
+        </span>
       </div>
-      <ColorEditor
-        color={editor.color(slot)}
-        onChange={(color) => editor.setColor(slot, color)}
-      />
+      {pickerOpen && (
+        <ColorEditor
+          color={editor.color(slot)}
+          onChange={(color) => editor.setColor(slot, color)}
+        />
+      )}
       <Palette />
     </section>
   );
@@ -170,20 +183,6 @@ function LayersSection() {
           onClick={() => editor.duplicateLayer()}
         >
           <IconCopy size={14} />
-        </BarButton>
-        <BarButton
-          title={commandTitle(editor, "layer.moveUp")}
-          disabled={document.activeLayer >= document.layers.length - 1}
-          onClick={() => editor.moveLayer(1)}
-        >
-          <IconArrowUp size={14} />
-        </BarButton>
-        <BarButton
-          title={commandTitle(editor, "layer.moveDown")}
-          disabled={document.activeLayer <= 0}
-          onClick={() => editor.moveLayer(-1)}
-        >
-          <IconArrowDown size={14} />
         </BarButton>
         <BarButton
           title={commandTitle(editor, "layer.delete")}
@@ -398,15 +397,6 @@ function LayerRow({
       >
         {visible ? <IconEye size={14} /> : <IconEyeOff size={14} />}
       </BarButton>
-      <span className={`layer-lock ${locked ? "locked" : ""}`}>
-        <BarButton
-          title={t(locked ? "layer.unlock" : "layer.lock")}
-          stopPointerDown
-          onClick={() => editor.setLayerLocked(index, !locked)}
-        >
-          {locked ? <IconLock size={14} /> : <IconLockOpen size={14} />}
-        </BarButton>
-      </span>
       <PixelThumbnail
         className="layer-thumb"
         getImage={() => editor.document.cel(index, frame)}
@@ -435,6 +425,15 @@ function LayerRow({
       ) : (
         <span className="layer-name">{name}</span>
       )}
+      <span className={`layer-lock ${locked ? "locked" : ""}`}>
+        <BarButton
+          title={t(locked ? "layer.unlock" : "layer.lock")}
+          stopPointerDown
+          onClick={() => editor.setLayerLocked(index, !locked)}
+        >
+          {locked ? <IconLock size={14} /> : <IconLockOpen size={14} />}
+        </BarButton>
+      </span>
     </div>
   );
 }

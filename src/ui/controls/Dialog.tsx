@@ -5,6 +5,8 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import { IconX } from "@tabler/icons-react";
+import { t } from "../../i18n";
 
 /** 대화상자 안에서 Tab으로 오가는 요소. */
 const FOCUSABLE =
@@ -100,7 +102,18 @@ export function Dialog({
           onSubmit?.();
         }}
       >
-        <h2>{title}</h2>
+        <div className="dialog-header">
+          <h2>{title}</h2>
+          <button
+            type="button"
+            className="dialog-close"
+            title={t("dialog.close")}
+            aria-label={t("dialog.close")}
+            onClick={() => close.current()}
+          >
+            <IconX size={14} />
+          </button>
+        </div>
         {children}
         <div className="dialog-footer">{footer}</div>
       </Body>

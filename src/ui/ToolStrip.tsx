@@ -1,10 +1,10 @@
 import { Fragment, type ComponentType } from "react";
 import {
   IconBucketDroplet,
-  IconChevronLeft,
-  IconChevronRight,
+  IconChevronsLeft,
   IconCircle,
   IconColorPicker,
+  IconDots,
   IconEraser,
   IconHandStop,
   IconLasso,
@@ -50,14 +50,15 @@ const TOOL_ICONS: Record<ToolId, ComponentType<IconProps>> = {
 export function ToolStrip() {
   const editor = useEditor();
   const expanded = editor.toolsExpanded;
+  // 접어도 묶음 사이 구분선은 남긴다. 빈 묶음은 뺀다.
   const groups = expanded
     ? TOOL_GROUPS
-    : [
-        TOOL_GROUPS.flat().filter(
+    : TOOL_GROUPS.map((group) =>
+        group.filter(
           (tool) => PRIMARY_TOOLS.includes(tool) || tool === editor.tool,
         ),
-      ];
-  const ToggleIcon = expanded ? IconChevronLeft : IconChevronRight;
+      ).filter((group) => group.length > 0);
+  const hidden = TOOL_GROUPS.flat().length - groups.flat().length;
   const toggleLabel = t(expanded ? "tools.collapse" : "tools.expand");
   return (
     <nav
@@ -89,14 +90,21 @@ export function ToolStrip() {
       <div className="tool-separator" />
       <button
         type="button"
-        className="tool-button"
+        className="tool-button tool-toggle"
         title={toggleLabel}
         aria-label={toggleLabel}
         aria-expanded={expanded}
         onMouseDown={(event) => event.preventDefault()}
         onClick={() => editor.toggleToolsExpanded()}
       >
-        <ToggleIcon size={16} />
+        {expanded ? (
+          <IconChevronsLeft size={16} />
+        ) : (
+          <>
+            <IconDots size={16} />
+            <span className="tool-hidden-count">+{hidden}</span>
+          </>
+        )}
       </button>
     </nav>
   );

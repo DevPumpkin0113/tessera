@@ -1,9 +1,11 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { IconFileSettings, IconSearch } from "@tabler/icons-react";
 import { type CommandId, commandLabel, COMMANDS } from "../editor/commands";
 import { RIGHT_CLICK_MODES, type RightClickMode } from "../editor/settings";
 import { type Language, LANGUAGES, type MessageKey, t } from "../i18n";
 import { Dialog } from "./controls/Dialog";
 import { Dropdown } from "./controls/Dropdown";
+import { TextField } from "./controls/TextField";
 import { UpdateSection } from "./UpdateSection";
 import { useEditor } from "./useEditor";
 import { Button } from "./controls/Button";
@@ -27,6 +29,15 @@ const HIDDEN_COMMANDS = new Set<CommandId>(
   import.meta.env.DEV ? [] : ["view.stress"],
 );
 
+const PAGES = ["general", "shortcuts", "app"] as const;
+type Page = (typeof PAGES)[number];
+
+const PAGE_TITLES: Record<Page, MessageKey> = {
+  general: "settings.general",
+  shortcuts: "settings.shortcuts",
+  app: "settings.app",
+};
+
 function commandGroups(): [string, CommandId[]][] {
   const groups = new Map<string, CommandId[]>();
   for (const id of Object.keys(COMMANDS) as CommandId[]) {
@@ -37,10 +48,17 @@ function commandGroups(): [string, CommandId[]][] {
   return [...groups];
 }
 
-/** 앱 전체 설정과 단축키 목록. 도구 옵션은 도구 옵션 줄에 둔다. */
+function groupTitle(group: string): string {
+  return t(GROUP_TITLES[group] ?? "settings.other");
+}
+
+/**
+ * 앱 전체 설정과 단축키 목록. 왼쪽에서 쪽(일반·단축키·앱 정보)을 고른다.
+ * 도구 옵션은 도구 옵션 줄에 둔다. 바꾼 값은 바로 적용되므로 확인 단추가 없다.
+ */
 export function SettingsDialog() {
   const editor = useEditor();
-  const { appSettings } = editor;
+  const [page, setPage] = useState<Page>("general");
   const closeRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -53,11 +71,52 @@ export function SettingsDialog() {
       className="settings-dialog"
       onClose={() => editor.closeSettings()}
       footer={
-        <Button ref={closeRef} primary onClick={() => editor.closeSettings()}>
-          {t("settings.close")}
-        </Button>
+        <>
+          {page === "shortcuts" && (
+            <Button
+              className="footer-start"
+              disabled={!editor.keymapPath}
+              onClick={() => editor.revealKeymap()}
+            >
+              <IconFileSettings size={14} />
+              {t("settings.revealKeymap")}
+            </Button>
+          )}
+          <Button ref={closeRef} onClick={() => editor.closeSettings()}>
+            {t("settings.close")}
+          </Button>
+        </>
       }
     >
+      <div className="settings-body">
+        <nav className="settings-nav">
+          {PAGES.map((id) => (
+            <button
+              key={id}
+              type="button"
+              className={`settings-nav-item ${page === id ? "active" : ""}`}
+              aria-current={page === id ? "page" : undefined}
+              onClick={() => setPage(id)}
+            >
+              {t(PAGE_TITLES[id])}
+            </button>
+          ))}
+        </nav>
+        <div className="settings-page">
+          {page === "general" && <GeneralPage />}
+          {page === "shortcuts" && <ShortcutsPage />}
+          {page === "app" && <UpdateSection />}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+function GeneralPage() {
+  const editor = useEditor();
+  const { appSettings } = editor;
+  return (
+    <>
       <div className="field">
         <span>{t("settings.language")}</span>
         <Dropdown<Language>
@@ -82,24 +141,82 @@ export function SettingsDialog() {
           onChange={(mode) => editor.setRightClickMode(mode)}
         />
       </div>
-      <h3>{t("settings.app")}</h3>
-      <UpdateSection />
-      <h3>{t("settings.shortcuts")}</h3>
+    </>
+  );
+}
+
+/** 단축키 목록. 명령 이름이나 키 글자로 찾고, 묶음 단추로 좁힌다. */
+function ShortcutsPage() {
+  const editor = useEditor();
+  const [query, setQuery] = useState("");
+  const [group, setGroup] = useState<string | null>(null);
+  const groups = commandGroups();
+  const needle = query.trim().toLowerCase();
+  const shown = groups
+    .filter(([name]) => group === null || name === group)
+    .map(([name, ids]): [string, CommandId[]] => [
+      name,
+      ids.filter((id) => {
+        if (!needle) return true;
+        const text = [commandLabel(id), ...editor.keymap.labels(id)]
+          .join(" ")
+          .toLowerCase();
+        return text.includes(needle);
+      }),
+    ])
+    .filter(([, ids]) => ids.length > 0);
+
+  return (
+    <div className="shortcuts-page">
+      <div className="shortcut-search">
+        <IconSearch size={14} />
+        <TextField
+          aria-label={t("settings.searchShortcuts")}
+          placeholder={t("settings.searchShortcuts")}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            // Esc는 먼저 찾는 글자를 지우고, 비어 있으면 대화상자를 닫는다.
+            if (event.key === "Escape" && query) {
+              event.stopPropagation();
+              event.nativeEvent.stopImmediatePropagation();
+              setQuery("");
+            }
+          }}
+        />
+      </div>
+      <div className="shortcut-groups">
+        {[null, ...groups.map(([name]) => name)].map((name) => (
+          <button
+            key={name ?? "all"}
+            type="button"
+            className={`chip ${group === name ? "active" : ""}`}
+            onClick={() => setGroup(name)}
+          >
+            {name === null ? t("settings.allGroups") : groupTitle(name)}
+          </button>
+        ))}
+      </div>
       <div className="shortcut-list">
-        {commandGroups().map(([group, ids]) => (
-          <section key={group}>
-            <h4>{t(GROUP_TITLES[group] ?? "settings.other")}</h4>
+        {shown.length === 0 && (
+          <p className="shortcut-empty">{t("settings.noShortcuts")}</p>
+        )}
+        {shown.map(([name, ids]) => (
+          <section key={name}>
+            <h4>{groupTitle(name)}</h4>
             {ids.map((id) => (
               <div key={id} className="shortcut-row" title={id}>
                 <span>{commandLabel(id)}</span>
                 <span className="shortcut-keys">
-                  {editor.keymap.labels(id).join(", ")}
+                  {editor.keymap.labels(id).map((label) => (
+                    <kbd key={label}>{label}</kbd>
+                  ))}
                 </span>
               </div>
             ))}
           </section>
         ))}
       </div>
-    </Dialog>
+    </div>
   );
 }

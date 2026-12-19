@@ -1,4 +1,5 @@
-import { IconX } from "@tabler/icons-react";
+import { IconPlus, IconX } from "@tabler/icons-react";
+import { BarButton } from "./BarButton";
 import { MouseButton } from "../editor/editor";
 import { commandTitle } from "./menus";
 import { useEditor } from "./useEditor";
@@ -48,6 +49,14 @@ export function TabBar() {
           </div>
         );
       })}
+      <span className="tab-bar-new">
+        <BarButton
+          title={commandTitle(editor, "file.new")}
+          onClick={() => editor.run("file.new")}
+        >
+          <IconPlus size={14} />
+        </BarButton>
+      </span>
     </div>
   );
 }
