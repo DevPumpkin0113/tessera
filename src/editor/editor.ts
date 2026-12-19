@@ -141,6 +141,18 @@ export interface Notice {
   warning: boolean;
 }
 
+/** GitHub Releases와 비교한 업데이트 상태. `unknown`은 아직 확인하지 않음. */
+export type UpdateState =
+  | { readonly kind: "unknown" | "checking" | "latest" }
+  | { readonly kind: "available" | "installing"; readonly version: string }
+  | {
+      readonly kind: "downloading";
+      readonly version: string;
+      /** 0–1. 전체 크기를 모르면 `null`. */
+      readonly progress: number | null;
+    }
+  | { readonly kind: "failed"; readonly message: string };
+
 export type ColorSlot = "foreground" | "background";
 
 /** `PointerEvent.button` 값. */
@@ -2789,27 +2801,74 @@ export class Editor {
 
   // ---- 업데이트 ----
 
-  /** 소스 폴더와 비교한 업데이트 상태. 읽기 전이거나 읽지 못했으면 `null`. */
-  update: platform.UpdateStatus | null = null;
-  /** 설치 창을 띄웠다. 두 번 누르지 않게 버튼을 끈다. */
-  updateStarted = false;
+  /** 실행 중인 앱의 버전과 빌드 커밋. 읽기 전이면 `null`. */
+  buildInfo: platform.BuildInfo | null = null;
+  /** GitHub Releases와 비교한 업데이트 상태. */
+  update: UpdateState = { kind: "unknown" };
+  /** 개발 빌드는 설치한 앱을 덮어쓰지 않게 확인만 한다. */
+  readonly canInstallUpdate = !import.meta.env.DEV;
+  private pendingUpdate: platform.AvailableUpdate | null = null;
+  private pendingDownloaded = false;
 
-  /** 시작할 때와 설정 화면을 열 때 부른다. git이 없거나 실패하면 조용히 넘어간다. */
+  /** 시작할 때와 설정 화면을 열 때 부른다. 받는 중이거나 설치 중이면 건너뛴다. */
   async checkForUpdate(): Promise<void> {
+    if (!this.buildInfo) {
+      try {
+        this.buildInfo = await platform.buildInfo();
+      } catch {
+        this.buildInfo = null;
+      }
+    }
+    const kind = this.update.kind;
+    if (kind === "checking" || kind === "downloading" || kind === "installing")
+      return;
+    this.update = { kind: "checking" };
+    this.notify();
     try {
-      this.update = await platform.updateStatus();
-    } catch {
-      this.update = null;
+      const found = await platform.checkUpdate();
+      if (found?.version !== this.pendingUpdate?.version) {
+        this.pendingUpdate = found;
+        this.pendingDownloaded = false;
+      }
+      this.update = found
+        ? { kind: "available", version: found.version }
+        : { kind: "latest" };
+    } catch (error) {
+      // 오프라인이거나 아직 릴리즈가 없을 수 있다. 설정 화면에만 보인다.
+      this.update = { kind: "failed", message: String(error) };
     }
     this.notify();
   }
 
+  /**
+   * 새 버전을 받고, 저장 확인을 거쳐 설치한다. 설치 프로그램이 앱을 끝내고 다시 켠다.
+   * 저장 확인에서 취소하면 받은 파일은 두고 "업데이트 있음"으로 돌아간다.
+   */
   async installUpdate(): Promise<void> {
+    const pending = this.pendingUpdate;
+    if (!pending || !this.canInstallUpdate) return;
+    const version = pending.version;
     try {
-      await platform.installUpdate();
-      this.updateStarted = true;
+      if (!this.pendingDownloaded) {
+        this.update = { kind: "downloading", version, progress: null };
+        this.notify();
+        await pending.download((progress) => {
+          this.update = { kind: "downloading", version, progress };
+          this.notify();
+        });
+        this.pendingDownloaded = true;
+      }
+      if (!(await this.shouldClose())) {
+        this.update = { kind: "available", version };
+        this.notify();
+        return;
+      }
+      this.update = { kind: "installing", version };
       this.notify();
+      await pending.install();
     } catch (error) {
+      this.update = { kind: "failed", message: String(error) };
+      this.notify();
       await platform.showError(t("error.update"), String(error));
     }
   }

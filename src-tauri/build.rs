@@ -5,8 +5,8 @@ fn main() {
     tauri_build::build()
 }
 
-/// 앱을 빌드한 커밋을 새긴다. 실행 중인 앱이 소스 폴더의 HEAD와 비교해 업데이트를 알린다
-/// (`src/update.rs`). `scripts/install.ps1`은 환경 변수로 값을 넘기고, 그냥 빌드하면 여기서 git에 묻는다.
+/// 앱을 빌드한 커밋을 새긴다. 설정 화면이 버전과 함께 보인다(`build_info`).
+/// 환경 변수로 값을 넘기면 그것을 쓰고, 그냥 빌드하면 여기서 git에 묻는다.
 fn record_build_commit() {
     println!("cargo:rerun-if-env-changed=TESSERA_BUILD_COMMIT");
     println!("cargo:rerun-if-env-changed=TESSERA_BUILD_DIRTY");

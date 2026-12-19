@@ -19,6 +19,10 @@ tessera는 독립 프로젝트이며 Aseprite나 Igara Studio와 관련이 없�
 
 남은 일과 Aseprite와의 기능 차이는 [docs/aseprite-behavior.md](docs/aseprite-behavior.md)에 있다.
 
+## 설치
+
+[Releases](https://github.com/DevPumpkin0113/tessera/releases)에서 Windows 설치 파일(`tessera_<버전>_x64-setup.exe`)을 받는다. 앱은 파일 → 설정에서 새 버전을 확인하고 스스로 업데이트한다.
+
 ## 빌드
 
 필요한 것: Node.js 20.6+, Rust(툴체인은 `rust-toolchain.toml`이 고정), Windows용 Tauri 2 준비물(C++ 워크로드를 넣은 Visual Studio Build Tools, WebView2).

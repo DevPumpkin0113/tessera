@@ -1,6 +1,7 @@
 /** Tauri 쪽 기능: 파일 대화상자, 파일 읽기·쓰기(.aseprite, PNG), 실행 인자, 창. 화면 쪽 나머지는 이 모듈만 거친다. */
 
 import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { homeDir, join } from "@tauri-apps/api/path";
@@ -8,6 +9,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { WebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, message, open, save } from "@tauri-apps/plugin-dialog";
+import { check } from "@tauri-apps/plugin-updater";
 import { t } from "../i18n";
 import type { WindowBounds } from "./previewLink";
 import {
@@ -321,36 +323,51 @@ export async function saveSprite(
   await invoke("save_sprite", encodeSpritePackage(sprite, path));
 }
 
-/** 소스 폴더에서 다시 빌드하는 업데이트 상태(`src-tauri/src/update.rs`). */
-export interface UpdateStatus {
-  /** 실행 중인 앱을 빌드한 커밋. 모르면 빈 문자열. */
-  buildCommit: string;
+/** 실행 중인 앱의 버전과 빌드 커밋(`build.rs`). */
+export interface BuildInfo {
+  version: string;
+  /** 빌드할 때 git이 없었으면 빈 문자열. */
+  commit: string;
   /** 이 빌드에 들어간 커밋 안 된 변경 수. */
-  buildDirty: number;
-  headCommit: string | null;
-  /** 소스 폴더의 HEAD가 빌드 커밋과 다르다. */
-  available: boolean;
-  /** 빌드에 없는 새 커밋 수. 이력이 바뀌어 셀 수 없으면 `null`. */
-  ahead: number | null;
-  /** 지금 소스 폴더의 커밋 안 된 변경 수. */
   dirty: number;
-  /** 설치한 앱이라 여기서 업데이트할 수 있다. 개발 빌드는 `false`. */
-  canInstall: boolean;
-  lastInstall: {
-    ok: boolean;
-    message: string;
-    commit: string;
-    finishedAt: number;
-  } | null;
 }
 
-export function updateStatus(): Promise<UpdateStatus> {
-  return invoke<UpdateStatus>("update_status");
+export async function buildInfo(): Promise<BuildInfo> {
+  const [version, build] = await Promise.all([
+    getVersion(),
+    invoke<{ commit: string; dirty: number }>("build_info"),
+  ]);
+  return { version, ...build };
 }
 
-/** 다시 빌드해 설치하는 창을 띄운다. 빌드가 끝나면 앱에 닫기를 요청한다. */
-export function installUpdate(): Promise<void> {
-  return invoke("install_update");
+/** GitHub Releases에 올라온 새 버전(`tauri.conf.json`의 `plugins.updater`). */
+export interface AvailableUpdate {
+  version: string;
+  /** 받은 양의 비율(0–1)을 알린다. 전체 크기를 모르면 `null`. */
+  download(onProgress: (fraction: number | null) => void): Promise<void>;
+  /** 받은 설치 파일을 실행한다. Windows에서는 앱이 바로 끝나고 설치 뒤 다시 켜진다. */
+  install(): Promise<void>;
+}
+
+/** 새 버전이 있으면 그것을, 최신이면 `null`을 준다. 서명은 플러그인이 확인한다. */
+export async function checkUpdate(): Promise<AvailableUpdate | null> {
+  const update = await check();
+  if (!update) return null;
+  return {
+    version: update.version,
+    download: async (onProgress) => {
+      let total = 0;
+      let received = 0;
+      await update.download((event) => {
+        if (event.event === "Started") total = event.data.contentLength ?? 0;
+        if (event.event === "Progress") {
+          received += event.data.chunkLength;
+          onProgress(total > 0 ? Math.min(1, received / total) : null);
+        }
+      });
+    },
+    install: () => update.install(),
+  };
 }
 
 /** 에이전트 CLI가 실행 중인 앱에 보낸 요청(`src-tauri/src/live.rs`). */

@@ -1,82 +1,79 @@
-import { useState } from "react";
 import { t } from "../i18n";
+import { type UpdateState } from "../editor/editor";
 import { useEditor } from "./useEditor";
 import { Button } from "./controls/Button";
 
 const SHORT_COMMIT = 7;
 
 /**
- * 설정 화면의 앱 정보: 빌드 커밋과 소스 폴더에서 다시 빌드하는 업데이트.
- * 빌드가 몇 분 걸리고 끝나면 앱을 닫으므로 시작 전에 한 번 묻는다.
+ * 설정 화면의 앱 정보: 버전·빌드 커밋과 GitHub Releases 업데이트.
+ * 업데이트를 누르면 받은 뒤 저장 확인을 거쳐 설치하고, 설치 프로그램이 앱을 다시 켠다.
  */
 export function UpdateSection() {
   const editor = useEditor();
-  const { update, updateStarted } = editor;
-  const [confirming, setConfirming] = useState(false);
+  const { update, buildInfo, canInstallUpdate } = editor;
 
-  if (!update) return null;
-
-  const commit = update.buildCommit.slice(0, SHORT_COMMIT);
-  const build = commit
-    ? t(update.buildDirty > 0 ? "update.buildDirty" : "update.build", {
-        commit,
+  const commit = buildInfo?.commit.slice(0, SHORT_COMMIT);
+  const version = buildInfo
+    ? t(buildInfo.dirty > 0 ? "update.versionDirty" : "update.version", {
+        version: buildInfo.version,
+        commit: commit || "?",
       })
     : null;
-  const status = !update.available
-    ? t("update.latest")
-    : update.ahead === null
-      ? t("update.diverged")
-      : t("update.available", { count: update.ahead });
-  const failed = update.lastInstall?.ok === false ? update.lastInstall : null;
-  const notes = updateStarted
-    ? [t("update.started")]
-    : confirming
-      ? [
-          update.dirty > 0 ? t("update.dirty", { count: update.dirty }) : null,
-          t("update.restarts"),
-        ]
-      : !update.canInstall
-        ? [t("update.installedOnly")]
-        : failed
-          ? [t("update.lastFailed", { message: failed.message })]
-          : [];
-  const hint = notes.filter(Boolean).join(" · ");
-
-  const start = async () => {
-    setConfirming(false);
-    await editor.installUpdate();
-  };
+  const hint =
+    update.kind === "failed"
+      ? update.message
+      : update.kind === "available"
+        ? t(canInstallUpdate ? "update.restarts" : "update.installedOnly")
+        : null;
+  const busy =
+    update.kind === "checking" ||
+    update.kind === "downloading" ||
+    update.kind === "installing";
 
   return (
     <div className="update-row">
       <div className="update-text">
-        <span>{status}</span>
-        {build && <span className="update-hint">{build}</span>}
+        <span>{statusText(update)}</span>
+        {version && <span className="update-hint">{version}</span>}
         {hint && <span className="update-hint">{hint}</span>}
       </div>
-      {confirming ? (
-        <div className="update-buttons">
-          <Button onClick={() => setConfirming(false)}>
-            {t("update.cancel")}
-          </Button>
-          <Button
-            primary
-            // 누른 "업데이트" 버튼이 사라지므로 초점을 여기로 옮겨 키보드로 이어 갈 수 있게 한다.
-            autoFocus
-            onClick={() => void start()}
-          >
-            {t("update.start")}
-          </Button>
-        </div>
-      ) : (
+      {update.kind === "available" ? (
         <Button
-          primary={update.available}
-          disabled={!update.canInstall || updateStarted}
-          onClick={() => setConfirming(true)}
+          primary
+          disabled={!canInstallUpdate}
+          onClick={() => void editor.installUpdate()}
         >
-          {t(update.available ? "update.update" : "update.rebuild")}
+          {t("update.update")}
+        </Button>
+      ) : (
+        <Button disabled={busy} onClick={() => void editor.checkForUpdate()}>
+          {t("update.check")}
         </Button>
       )}
     </div>
   );
+}
+
+function statusText(update: UpdateState): string {
+  switch (update.kind) {
+    case "unknown":
+    case "checking":
+      return t("update.checking");
+    case "latest":
+      return t("update.latest");
+    case "available":
+      return t("update.available", { version: update.version });
+    case "downloading":
+      return update.progress === null
+        ? t("update.downloading", { version: update.version })
+        : t("update.downloadingPercent", {
+            version: update.version,
+            percent: Math.round(update.progress * 100),
+          });
+    case "installing":
+      return t("update.installing", { version: update.version });
+    case "failed":
+      return t("update.failed");
+  }
 }

@@ -1,0 +1,68 @@
+# v* 태그를 push하면 Windows 설치 파일을 빌드해 GitHub Release에 올린다.
+# 설치한 앱은 latest.json을 보고 업데이트한다(src-tauri/tauri.conf.json의 plugins.updater).
+# 필요한 저장소 Secrets: TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check that the tag matches the app version
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$(node -p 'require("./package.json").version')"
+          conf="v$(node -p 'require("./src-tauri/tauri.conf.json").version')"
+          cargo="v$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d'"' -f2)"
+          if [[ "$GITHUB_REF_NAME" != "$tag" || "$tag" != "$conf" || "$tag" != "$cargo" ]]; then
+            echo "Tag $GITHUB_REF_NAME, package.json $tag, tauri.conf.json $conf, Cargo.toml $cargo must match" >&2
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      # rust-toolchain.toml의 버전을 rustup이 설치한다.
+      - name: Install Rust toolchain
+        shell: bash
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - run: npm run check
+
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # build.rs가 앱에 새길 커밋. 설정 화면에 버전과 함께 보인다.
+          TESSERA_BUILD_COMMIT: ${{ github.sha }}
+          TESSERA_BUILD_DIRTY: "0"
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: tessera ${{ github.ref_name }}
+          releaseBody: See the commits since the previous tag.
+          releaseDraft: false
+          # 로컬 빌드(npm run install-app)는 서명 키 없이 돌도록 업데이트 파일은 여기서만 만든다.
+          args: --config src-tauri/tauri.release.conf.json

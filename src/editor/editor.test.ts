@@ -23,6 +23,10 @@ vi.mock("./platform", async (importOriginal) => {
     renamePath: vi.fn(resolved),
     trashPath: vi.fn(resolved),
     confirmTrash: vi.fn(() => Promise.resolve(true)),
+    buildInfo: vi.fn(() =>
+      Promise.resolve({ version: "0.1.0", commit: "abc", dirty: 0 }),
+    ),
+    checkUpdate: vi.fn(() => Promise.resolve(releasedUpdate)),
     onFolderChanged: vi.fn((handle: (paths: string[]) => void) => {
       folderChanged = handle;
       return Promise.resolve();
@@ -31,6 +35,9 @@ vi.mock("./platform", async (importOriginal) => {
 });
 
 let reloadAnswer = false;
+/** GitHub Releases에 올라온 새 버전 흉내. `null`이면 최신. */
+let releasedUpdate: import("./platform").AvailableUpdate | null = null;
+
 /** 시스템 클립보드 흉내. */
 let systemClipboard: PixelImage | null = null;
 let enlargeAnswer = true;
@@ -530,5 +537,56 @@ describe("Editor escape", () => {
     editor.setTool("lasso");
     editor.run("edit.cancel");
     expect(editor.hasSelection).toBe(false);
+  });
+});
+
+describe("Editor updates", () => {
+  it("downloads, asks to save, then installs", async () => {
+    vi.stubEnv("DEV", false);
+    const download = vi.fn((onProgress: (fraction: number | null) => void) => {
+      onProgress(0.5);
+      return Promise.resolve();
+    });
+    const install = vi.fn(() => Promise.resolve());
+    releasedUpdate = { version: "0.2.0", download, install };
+    const editor = pencilEditor();
+    vi.unstubAllEnvs();
+    await editor.checkForUpdate();
+    expect(editor.update).toEqual({ kind: "available", version: "0.2.0" });
+    expect(editor.buildInfo?.version).toBe("0.1.0");
+
+    editor.applyAgentOps([{ op: "pixels", points: [[0, 0]], color: 1 }]);
+    saveAnswer = "cancel";
+    await editor.installUpdate();
+    expect(download).toHaveBeenCalledOnce();
+    expect(install).not.toHaveBeenCalled();
+    expect(editor.update).toEqual({ kind: "available", version: "0.2.0" });
+
+    // 이미 받은 파일은 다시 받지 않는다.
+    saveAnswer = "discard";
+    await editor.installUpdate();
+    expect(download).toHaveBeenCalledOnce();
+    expect(install).toHaveBeenCalledOnce();
+    expect(editor.update).toEqual({ kind: "installing", version: "0.2.0" });
+    releasedUpdate = null;
+  });
+
+  it("shows a failed check and never installs from a dev build", async () => {
+    vi.mocked(platform.checkUpdate).mockRejectedValueOnce(new Error("offline"));
+    const editor = pencilEditor();
+    await editor.checkForUpdate();
+    expect(editor.update.kind).toBe("failed");
+
+    const install = vi.fn(() => Promise.resolve());
+    releasedUpdate = {
+      version: "0.2.0",
+      download: () => Promise.resolve(),
+      install,
+    };
+    await editor.checkForUpdate();
+    expect(editor.canInstallUpdate).toBe(false);
+    await editor.installUpdate();
+    expect(install).not.toHaveBeenCalled();
+    releasedUpdate = null;
   });
 });

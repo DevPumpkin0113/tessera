@@ -3,23 +3,16 @@
 이 폴더의 소스로 tessera를 빌드하고, 설치된 앱 위에 다시 설치한다.
 
 .DESCRIPTION
-터미널(`npm run install-app`)이나 앱의 설정 > 앱 정보 > 업데이트에서 실행한다.
+터미널에서 `npm run install-app`으로 실행한다. 직접 고친 소스를 설치할 때 쓴다.
+공개한 버전은 GitHub Releases로 나가고, 앱은 설정 화면에서 그것으로 업데이트한다.
 커밋하지 않은 변경도 그대로 빌드된다. 설치된 tessera가 켜져 있으면 빌드를 마친 뒤 창 닫기를
 요청한다. 저장하지 않은 그림이 있으면 앱이 저장 여부를 묻고, 앱이 닫혀야 설치를 이어 간다.
 
-.PARAMETER FromApp
-앱이 띄운 창에서 실행될 때 쓴다. 실패하면 창을 닫기 전에 기다리고, 성공하면 잠시 뒤 닫힌다.
-
 .PARAMETER NoLaunch
 설치 후 앱을 실행하지 않는다.
-
-.PARAMETER ResultFile
-끝난 결과(성공 여부, 메시지, 커밋, 시각)를 JSON으로 남길 파일. 앱이 설정 화면에 보여 준다.
 #>
 param(
-    [switch]$FromApp,
-    [switch]$NoLaunch,
-    [string]$ResultFile
+    [switch]$NoLaunch
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,19 +23,9 @@ $exeName = 'tessera.exe'
 $bundleDir = Join-Path $root 'src-tauri\target\release\bundle\nsis'
 $uninstallKey = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$appName"
 
-function Write-Result([bool]$ok, [string]$message) {
-    if (-not $ResultFile) { return }
-    $commit = if ($env:TESSERA_BUILD_COMMIT) { $env:TESSERA_BUILD_COMMIT } else { '' }
-    $result = [ordered]@{ ok = $ok; message = $message; commit = $commit; finishedAt = [DateTimeOffset]::Now.ToUnixTimeMilliseconds() }
-    try { [IO.File]::WriteAllText($ResultFile, ($result | ConvertTo-Json -Compress), (New-Object Text.UTF8Encoding $false)) }
-    catch { Write-Host "결과 파일을 쓰지 못했어요: $_" -ForegroundColor Yellow }
-}
-
 function Stop-WithError([string]$message) {
     Write-Host ''
     Write-Host $message -ForegroundColor Red
-    Write-Result $false $message
-    if ($FromApp) { Read-Host 'Enter를 누르면 창이 닫혀요' | Out-Null }
     exit 1
 }
 
@@ -60,7 +43,7 @@ function Get-InstalledApp([string]$exe) {
 Set-Location $root
 Write-Host "tessera 빌드: $root" -ForegroundColor Cyan
 
-# build.rs가 앱에 새길 커밋 정보. 앱은 이 값과 저장소의 HEAD를 비교해 업데이트를 알린다.
+# build.rs가 앱에 새길 커밋 정보. 설정 화면에 버전과 함께 보인다.
 try {
     $env:TESSERA_BUILD_COMMIT = (git rev-parse HEAD).Trim()
     $env:TESSERA_BUILD_DIRTY = "$(@(git status --porcelain).Count)"
@@ -111,7 +94,5 @@ if (-not $NoLaunch) {
 }
 
 $done = "설치를 마쳤어요 (커밋 $($env:TESSERA_BUILD_COMMIT.Substring(0, 7)))."
-Write-Result $true $done
 Write-Host ''
 Write-Host $done -ForegroundColor Green
-if ($FromApp) { Start-Sleep -Seconds 3 }

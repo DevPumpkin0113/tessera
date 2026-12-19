@@ -7,7 +7,6 @@ mod live;
 mod options;
 mod project;
 mod sprite;
-mod update;
 
 use std::path::PathBuf;
 
@@ -161,18 +160,22 @@ fn write_config(app: tauri::AppHandle, name: String, contents: String) -> Result
         .map_err(|error| format!("{}: {error}", path.display()))
 }
 
-/// `--bench` 결과를 터미널에 출력하고 앱을 끝낸다.
-/// git을 부르므로 화면 스레드를 막지 않게 따로 돌린다.
-#[tauri::command]
-async fn update_status() -> Result<update::UpdateStatus, String> {
-    tauri::async_runtime::spawn_blocking(update::status)
-        .await
-        .map_err(|error| error.to_string())
+/// 이 앱을 빌드한 커밋(`build.rs`). 설정 화면에 버전과 함께 보인다.
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BuildInfo {
+    /// 빌드할 때 git이 없었으면 빈 문자열.
+    commit: &'static str,
+    /// 이 빌드에 들어간 커밋 안 된 변경 수.
+    dirty: usize,
 }
 
 #[tauri::command]
-fn install_update() -> Result<(), String> {
-    update::start_install()
+fn build_info() -> BuildInfo {
+    BuildInfo {
+        commit: env!("TESSERA_BUILD_COMMIT"),
+        dirty: env!("TESSERA_BUILD_DIRTY").parse().unwrap_or(0),
+    }
 }
 
 #[tauri::command]
@@ -210,6 +213,7 @@ fn reveal_path(path: PathBuf) -> Result<(), String> {
     project::reveal(&path)
 }
 
+/// `--bench` 결과를 터미널에 출력하고 앱을 끝낸다.
 #[tauri::command]
 fn finish_bench(app: tauri::AppHandle, report: String) {
     println!("{report}");
@@ -221,6 +225,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(project::WatchState::default())
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -243,8 +248,7 @@ pub fn run() {
             read_config,
             write_config,
             finish_bench,
-            update_status,
-            install_update,
+            build_info,
             live::live_reply,
             list_folder,
             watch_folder,

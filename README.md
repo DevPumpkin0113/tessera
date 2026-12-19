@@ -19,6 +19,10 @@ tessera is an independent project. It is not affiliated with or endorsed by Asep
 
 Plans and the feature gap with Aseprite are tracked in [docs/aseprite-behavior.md](docs/aseprite-behavior.md) (Korean).
 
+## Install
+
+Download the Windows installer (`tessera_<version>_x64-setup.exe`) from [Releases](https://github.com/DevPumpkin0113/tessera/releases). The app checks for new versions in File → Settings and updates itself.
+
 ## Build
 
 Requirements: Node.js 20.6+, Rust (the toolchain is pinned by `rust-toolchain.toml`), and the Tauri 2 prerequisites for Windows (Visual Studio Build Tools with the C++ workload, WebView2).

@@ -82,12 +82,8 @@ export function SettingsDialog() {
           onChange={(mode) => editor.setRightClickMode(mode)}
         />
       </div>
-      {editor.update && (
-        <>
-          <h3>{t("settings.app")}</h3>
-          <UpdateSection />
-        </>
-      )}
+      <h3>{t("settings.app")}</h3>
+      <UpdateSection />
       <h3>{t("settings.shortcuts")}</h3>
       <div className="shortcut-list">
         {commandGroups().map(([group, ids]) => (

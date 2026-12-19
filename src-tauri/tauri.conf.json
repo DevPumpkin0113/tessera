@@ -37,5 +37,16 @@
       "icons/128x128@2x.png",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDkyMjMwRTdDRjBENDY4QkMKUldTOGFOVHdmQTRqa2d3ZWZPdVhhb1N0S3ZNd2xyZUNYZXhzOG1nWklmNTk2YVpzSTUyTUNiTEIK",
+      "endpoints": [
+        "https://github.com/DevPumpkin0113/tessera/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }
